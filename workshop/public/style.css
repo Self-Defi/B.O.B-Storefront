@@ -14,6 +14,27 @@ button{background:var(--charcoal);color:var(--ivory);border-color:var(--charcoal
 a{color:#61430f;text-underline-offset:.2em}
 :focus-visible{outline:3px solid #815b15;outline-offset:3px}
 
-main:has(form[action^="/api/workshops/"]){max-width:32rem}
-main:has(form[action^="/api/workshops/"]) > p{text-align:center}
-.cf-turnstile{justify-self:center;max-width:100%}
+main:has(> form[action^="/api/workshops/"]){
+  width:100%;
+  max-width:32rem;
+  margin-inline:auto;
+}
+main:has(> form[action^="/api/workshops/"]) > p{text-align:center}
+
+form[action^="/api/workshops/"]{
+  grid-template-columns:minmax(0,1fr);
+  width:100%;
+  max-width:none;
+  margin-inline:0;
+}
+form[action^="/api/workshops/"] > :is(input:not([type="hidden"]),button){
+  display:block;
+  width:100%;
+  min-width:0;
+  min-height:2.75rem;
+}
+form[action^="/api/workshops/"] > p{margin:.25rem 0}
+form[action^="/api/workshops/"] > .cf-turnstile{
+  justify-self:center;
+  max-width:100%;
+}
