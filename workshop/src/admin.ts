@@ -1,0 +1,149 @@
+import { meet, ready, schedule, startTime, title, uuid } from './model.ts'
+import type { Env, Workshop } from './model.ts'
+import { body, cookie, mac, sameOrigin, secretBytes, verifyMac } from './security.ts'
+import { csv, html, page } from './presentation.ts'
+import { organizerConference } from './google.ts'
+
+const json = (x: unknown, status = 200) => Response.json(x,{status})
+const form = (csrf: string, w: Workshop) => `<form method="post" action="/api/admin/workshops/${html(w.id)}/actions"><input type="hidden" name="version" value="${w.version}"><input type="hidden" name="csrf" value="${html(csrf)}"><label for="action-${html(w.id)}">Action</label><select id="action-${html(w.id)}" name="action"><option value="publish">Publish</option><option value="pause">Pause</option><option value="resume">Resume</option><option value="held">Mark held</option><option value="reschedule">Reschedule</option><option value="cancel">Cancel</option><option value="conference">Create or check private Meet</option></select><label>New start with offset for reschedule <input name="start" placeholder="2027-01-15T09:00-07:00"></label><label>IANA timezone <input name="timezone" value="${html(w.timezone)}"></label><label>Meet URL for reschedule <input type="url" name="meet_url"></label><label><input type="checkbox" name="confirm" value="yes" required> I confirm this action and have approval for any publish or schedule change.</label><button>Apply action</button></form>`
+const createForm = `<form method="post" data-method="POST" action="/api/admin/workshops"><label>Draft slug <input name="slug" pattern="[a-z0-9-]{3,80}" required></label><label>Title <input name="title" maxlength="200" value="${html(title)}" required></label><button>Create draft</button><p role="status"></p></form>`
+const editForm = (w: Workshop) => `<form method="post" data-method="PATCH" action="/api/admin/workshops/${html(w.id)}"><input type="hidden" name="version" value="${w.version}"><label>Capacity <input name="capacity" type="number" min="1" max="100" value="${w.capacity}" required></label><label>Reminder tolerance in seconds <input name="reminder_drift_seconds" type="number" min="60" max="1800" value="${w.reminder_drift_seconds}" required></label>${w.organizer_event_id?'':`<label>Start with UTC offset <input name="start" placeholder="YYYY-MM-DDThh:mm±hh:mm"></label><label>IANA timezone <input name="timezone" value="${html(w.timezone)}"></label><label>Host-supplied Meet URL <input type="url" name="meet_url" value="${html(w.meet_url)}"></label>`}<button>Save draft</button><p role="status"></p></form>`
+const publicFields = 'id,slug,title,status,timezone,start_utc,end_utc,meet_url,capacity,reminder_drift_seconds,schedule_revision,automation_paused,approved_at,version,organizer_calendar_id,organizer_event_id,conference_request_id'
+const participants = `SELECT r.id,r.full_name,r.email_original,r.created_at,r.opt_out_at,r.consent_at,r.consent_version,
+  j.kind,j.state,j.revision,j.attempts,j.next_attempt_at,j.last_error_code,j.provider_id,j.accepted_at,j.delivered_at
+  FROM registrations r LEFT JOIN email_jobs j ON r.id=j.registration_id
+  WHERE r.workshop_id=? ORDER BY r.created_at,r.id,j.revision,j.due_at LIMIT ? OFFSET ?`
+
+export async function manage(request: Request, env: Env, actor: string, time: number) {
+  const url = new URL(request.url)
+  const db = env.DB
+  const csrfSecret = env.TOKEN_SIGNING_KEY
+  if (!csrfSecret) return json({error:'configuration_required'},503)
+  const csrfValue = 'csrf:'+actor+':'+Math.floor(time/3600)
+  const csrf = await mac(csrfSecret,csrfValue)
+  if (url.pathname === '/admin' && request.method === 'GET') {
+    const listing = await db.prepare('SELECT '+publicFields+' FROM workshops ORDER BY created_at DESC LIMIT 50').all<Workshop>()
+    return page('Workshop administration',`<input type="hidden" id="admin-csrf" value="${html(csrf)}"><section><h2>Create a draft</h2>${createForm}</section><script src="/admin.js" defer></script>`+listing.results.map(w=>`<section><h2>${html(w.title)}</h2><p>${html(w.status)} · ${w.automation_paused ? 'paused' : 'automation enabled'}</p><p>${html(schedule(w))}</p>${w.meet_url ? '<p>Meet: '+html(w.meet_url)+'</p>' : ''}${w.status==='draft' ? editForm(w) : ''}<p><a href="/api/admin/workshops/${html(w.id)}">Participant and delivery status</a> · <a href="/api/admin/workshops/${html(w.id)}/export.csv">Export CSV</a></p>${form(csrf,w)}</section>`).join(''), {
+      'Set-Cookie':'__Host-bob-csrf='+csrf+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600',
+      'X-CSRF-Token':csrf
+    })
+  }
+  const matched = /^\/api\/admin\/workshops(?:\/([a-z0-9-]+)(\/actions|\/export\.csv)?)?$/.exec(url.pathname)
+  if (!matched) return json({error:'not_found'},404)
+  const [,id,suffix] = matched
+  const w = id ? await db.prepare('SELECT '+publicFields+' FROM workshops WHERE id=?').bind(id).first<Workshop>() : null
+  const audit = (action: string, workshop: string, revision: number, changed = false) => db.prepare(
+    `INSERT INTO admin_audit(id,actor,action,workshop_id,revision,occurred_at) SELECT ?,?,?,?,?,? ${changed ? 'WHERE changes()=1' : ''}`)
+    .bind(uuid(),actor,action,workshop,revision,time)
+  if (request.method === 'GET' && w) {
+    const offset = Math.max(0,Math.min(100000,Number(url.searchParams.get('offset'))||0))
+    const rows = await db.prepare(participants).bind(id,suffix?10000:200,suffix?0:Math.floor(offset)).all<Record<string,unknown>>()
+    if (!suffix) return json({workshop:w, rows:rows.results, offset, next_offset:rows.results.length===200?Math.floor(offset)+200:null})
+    if (suffix === '/export.csv') {
+      await audit('export',w.id,w.schedule_revision).run()
+      const fields = ['id','full_name','email_original','created_at','opt_out_at','consent_at','consent_version','kind','state','revision','attempts','next_attempt_at','last_error_code','provider_id','accepted_at','delivered_at']
+      return new Response([fields.join(','),...rows.results.map(row=>fields.map(key=>csv(row[key])).join(','))].join('\r\n'),{
+        headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="workshop.csv"'}
+      })
+    }
+  }
+  if (!['POST','PATCH'].includes(request.method)) return json({error:'not_found'},404)
+  if (!sameOrigin(request,env)) return json({error:'origin'},403)
+  const raw = await body(request)
+  const browser = request.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')
+  let input: Record<string,unknown>
+  try { input = browser ? Object.fromEntries(new URLSearchParams(raw)) : JSON.parse(raw) }
+  catch { return json({error:'invalid_body'},400) }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return json({error:'invalid_body'},400)
+  const supplied = request.headers.get('X-CSRF-Token') ?? input.csrf
+  if (typeof supplied !== 'string' || !/^[\w-]{43}$/.test(supplied) || cookie(request,'__Host-bob-csrf') !== supplied ||
+      !await verifyMac(secretBytes(csrfSecret),csrfValue,supplied)) return json({error:'csrf'},403)
+  if (!id && request.method === 'POST') {
+    const slug = input.slug
+    const name = input.title ?? title
+    if (typeof slug !== 'string' || !/^[a-z0-9-]{3,80}$/.test(slug) || typeof name !== 'string' || !name.trim() || name.length>200)
+      return json({error:'invalid_draft'},400)
+    const key = uuid()
+    const [created] = await db.batch([
+      db.prepare('INSERT INTO workshops(id,slug,title,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(slug) DO NOTHING').bind(key,slug,name.trim(),time,time),
+      audit('create',key,0,true)
+    ])
+    return created.meta.changes ? json({id:key,version:0},201) : json({error:'slug_conflict'},409)
+  }
+  if (!w) return json({error:'not_found'},404)
+  if (String(input.version) !== String(w.version)) return json({error:'version_conflict'},409)
+  let action: string
+  let sql: string
+  let args: Array<string|number|null>
+  let revision = w.schedule_revision
+  const start = startTime(input.start,input.timezone)
+  const link = input.meet_url || w.meet_url
+  if (request.method === 'PATCH' && !suffix && w.status === 'draft') {
+    const cap = input.capacity ?? w.capacity
+    const drift = input.reminder_drift_seconds ?? w.reminder_drift_seconds
+    if (typeof cap !== 'number' || !Number.isInteger(cap) || cap<1 || cap>100 ||
+        typeof drift !== 'number' || !Number.isInteger(drift) || drift<60 || drift>1800 ||
+        (input.start !== undefined && (start === null || start <= time)) || (link !== null && !meet(link)) ||
+        (input.timezone !== undefined && input.start === undefined) ||
+        (w.organizer_event_id && (input.start !== undefined || input.meet_url !== undefined))) return json({error:'invalid_configuration'},400)
+    action = 'edit'
+    sql = 'capacity=?,reminder_drift_seconds=?,start_utc=?,end_utc=?,timezone=?,meet_url=?'
+    args = [cap,drift,start??w.start_utc,start === null ? w.end_utc : start+3000,String(input.timezone??w.timezone),link as string|null]
+  } else if (request.method === 'POST' && suffix === '/actions' && (input.confirm === true || input.confirm === 'yes')) {
+    action = String(input.action)
+    switch (action) {
+      case 'publish':
+        if (w.status!=='draft' || (env.APP_ENV!=='production' && w.slug==='agentic-income-lesson-1') || !ready(env) || !w.start_utc || w.start_utc<=time || !meet(w.meet_url)) return json({error:'publish_preflight'},409)
+        sql = "status='published',approved_at=?"
+        args = [time]
+        break
+      case 'pause':
+      case 'resume':
+        sql = 'automation_paused=?'
+        args = [action==='pause'?1:0]
+        break
+      case 'held':
+        if (w.status!=='published' || !w.end_utc || w.end_utc>time) return json({error:'workshop_not_ended'},409)
+        sql = "status='held'"
+        args = []
+        break
+      case 'cancel':
+        if (w.status!=='published') return json({error:'not_published'},409)
+        sql = "status='cancelled',schedule_revision=?"
+        args = [++revision]
+        break
+      case 'reschedule':
+        if (w.status!=='published' || start===null || start<=time || !meet(link) || (w.organizer_event_id && !meet(input.meet_url)))
+          return json({error:'invalid_schedule'},409)
+        sql = 'start_utc=?,end_utc=?,timezone=?,meet_url=?,schedule_revision=?,organizer_event_id=NULL,organizer_calendar_id=NULL,conference_request_id=NULL'
+        args = [start,start+3000,String(input.timezone),link,++revision]
+        break
+      case 'conference': {
+        if (w.status!=='draft' || !w.start_utc || !env.GOOGLE_CALENDAR_ID || !env.GOOGLE_CLIENT_ID ||
+            !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REFRESH_TOKEN) return json({error:'calendar_preflight'},409)
+        if (!w.organizer_event_id) {
+          sql = 'organizer_calendar_id=?,organizer_event_id=?,conference_request_id=?'
+          args = [env.GOOGLE_CALENDAR_ID,uuid().replace(/-/g,''),uuid()]
+          break
+        }
+        let conference
+        try { conference = await organizerConference(env,w) }
+        catch { return json({error:'calendar_unavailable'},502) }
+        if (!conference) return browser
+          ? page('Conference pending','<p>Return to <a href="/admin">workshop administration</a> and select Create or check private Meet again.</p>',{},202)
+          : json({status:'conference_pending',version:w.version},202)
+        sql = 'meet_url=?'
+        args = [conference]
+        break
+      }
+      default: return json({error:'unknown_action'},400)
+    }
+  } else return json({error:'invalid_transition'},409)
+  const [result] = await db.batch([
+    db.prepare('UPDATE workshops SET '+sql+',updated_at=?,version=version+1 WHERE id=? AND version=?').bind(...args,time,w.id,w.version),
+    audit(action,w.id,revision,true)
+  ])
+  if (!result.meta.changes) return json({error:'version_conflict'},409)
+  if (browser) return new Response(null,{status:303,headers:{Location:'/admin'}})
+  return json({id:w.id,version:w.version+1,revision})
+}
