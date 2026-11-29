@@ -451,7 +451,7 @@ test('staging records only bounded rejection codes and offers a fresh form',asyn
     ['challenge_redirect',()=>{reply=()=>new Response(null,{status:307,headers:{Location:'https://unexpected.example.test'}});return submit('a@example.test','private-token')},503,/Security check could not be verified/],
     ['challenge_http_error',()=>{reply=()=>new Response(null,{status:503});return submit('a@example.test','private-token')},503,/Security check could not be verified/],
     ['challenge_provider_rejected',()=>{reply=()=>Response.json({success:false,'error-codes':['private-token']});return submit('a@example.test','private-token')},400,/Security check could not be verified/],
-    ['staging_recipient',()=>{reply=()=>Response.json(valid);return submit('other@example.test','private-token')},403,/Staging test details required/],
+    ['staging_recipient',()=>{reply=()=>Response.json(valid);return submit('other@example.test','private-token')},403,/Test registration details required/],
   ]
   for(const [reason,run,expected,heading] of checks) {
     const response=await run()
