@@ -267,6 +267,9 @@ test('Access denies absent, spoofed and expired tokens and audits authorized CSV
     assert.equal((await request('/admin',{headers:await token(epoch+100,false,claims)})).status,403)
   }
   const headers=await token(epoch+100)
+  const browserCookie = 'CF_Authorization='+headers['Cf-Access-Jwt-Assertion']
+  assert.equal((await request('/admin',{headers:{Cookie:browserCookie}})).status,200)
+  assert.equal((await request('/admin',{headers:{Cookie:browserCookie,'Cf-Access-Jwt-Assertion':'invalid'}})).status,403)
   const admin=await request('/admin',{headers})
   assert.equal(admin.status,200)
   await submit('a@example.test','local-fixture','=1+1')

@@ -34,7 +34,7 @@ export async function body(request: Request, limit = 8192) {
   }
 }
 export async function admin(request: Request, env: Env) {
-  const token = request.headers.get('Cf-Access-Jwt-Assertion')
+  const token = request.headers.get('Cf-Access-Jwt-Assertion') ?? cookie(request,'CF_Authorization')
   if (!token || token.length > 8192 || !env.ACCESS_ISSUER || !env.ACCESS_AUDIENCE) return null
   try {
     const issuer = new URL(env.ACCESS_ISSUER)
