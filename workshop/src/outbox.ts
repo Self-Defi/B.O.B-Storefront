@@ -13,19 +13,23 @@ const pending = `(j.state='queued' OR (j.state='leased' AND j.lease_expires_at<=
 export async function confirmationRun(env: Env, time: number, registration: string) {
   return run(env,time,registration)
 }
-export async function run(env: Env, time: number, registration?: string, clock: () => number = now) {
+export async function run(env: Env, scheduledTime: number, registration?: string, clock: () => number = now) {
+  const time = Math.max(scheduledTime,clock())
   if (!ready(env)) return
   const db = env.DB
-  await db.prepare(`UPDATE email_jobs SET state='suppressed',last_error_code='deadline_or_suppression',lease_token=NULL,lease_expires_at=NULL
-    WHERE (state='queued' OR (state='leased' AND lease_expires_at<=?))
-    AND (expires_at<=? OR EXISTS (SELECT 1 FROM registrations r WHERE r.id=registration_id
-    AND (r.opt_out_at IS NOT NULL OR EXISTS (SELECT 1 FROM suppressions WHERE email_hmac=r.email_hmac))))`).bind(time,time).run()
-  await db.prepare(`UPDATE email_jobs SET state='permanent_failure',last_error_code='reconcile_required',lease_token=NULL,lease_expires_at=NULL
-    WHERE (state='queued' OR (state='leased' AND lease_expires_at<=?)) AND first_attempt_at<=?`).bind(time,time-23*3600).run()
+  if (!registration) {
+    await db.prepare(`UPDATE email_jobs SET state='suppressed',last_error_code='deadline_or_suppression',lease_token=NULL,lease_expires_at=NULL
+      WHERE (state='queued' OR (state='leased' AND lease_expires_at<=?))
+      AND (expires_at<=? OR EXISTS (SELECT 1 FROM registrations r WHERE r.id=registration_id
+      AND (r.opt_out_at IS NOT NULL OR EXISTS (SELECT 1 FROM suppressions WHERE email_hmac=r.email_hmac))))`).bind(time,time).run()
+    await db.prepare(`UPDATE email_jobs SET state='permanent_failure',last_error_code='reconcile_required',lease_token=NULL,lease_expires_at=NULL
+      WHERE (state='queued' OR (state='leased' AND lease_expires_at<=?)) AND first_attempt_at<=?`).bind(time,time-23*3600).run()
+  }
+  // Each job can consume several D1 and provider subrequests. Leave room for maintenance on Workers Free.
   const candidates = await db.prepare(`SELECT j.id ${joined} WHERE ${valid} AND ${pending}
-    AND (? IS NULL OR (j.registration_id=? AND j.kind='confirmation')) ORDER BY j.due_at,j.id LIMIT 10`)
+    AND (? IS NULL OR (j.registration_id=? AND j.kind='confirmation')) ORDER BY j.due_at,j.id LIMIT 4`)
     .bind(time,time,time,time,time,registration??null,registration??null).all<{id:string}>()
-  for (const candidate of candidates.results) await process(env,candidate.id,clock())
+  for (const candidate of candidates.results) await process(env,candidate.id,Math.max(time,clock()),clock)
   if (!registration) {
     const retention = Number(env.RETENTION_DAYS)
     const day = new Date(time*1000).toISOString().slice(0,10)
@@ -42,7 +46,7 @@ function retrySeconds(header: string | null, time: number) {
   if (!header) return 0
   return /^\d+$/.test(header) ? Number(header) : Math.max(0, Math.ceil(Date.parse(header)/1000-time) || 0)
 }
-async function process(env: Env, id: string, time: number) {
+async function process(env: Env, id: string, time: number, clock: () => number) {
   const db = env.DB
   const lease = uuid()
   const claim = await db.prepare(`UPDATE email_jobs SET state='leased',lease_token=?,lease_expires_at=?
@@ -54,7 +58,10 @@ async function process(env: Env, id: string, time: number) {
     WHERE id=? AND state='leased' AND lease_token=?`).bind(state,error,next,provider??null,provider ? time : null,id,lease).run()
   const job = await db.prepare(`SELECT j.*,r.email_original,r.email_key ${joined}
     WHERE j.id=? AND j.state='leased' AND j.lease_token=? AND ${valid} AND j.expires_at>?`).bind(id,lease,time,time).first<Job>()
-  if (!job) return
+  if (!job) {
+    await finish('queued','event_changed',time)
+    return
+  }
   if (env.APP_ENV === 'staging' && !emailList(env.TEST_RECIPIENT_ALLOWLIST).includes(job.email_key)) {
     await finish('suppressed','recipient_not_allowlisted',time)
     return
@@ -67,11 +74,17 @@ async function process(env: Env, id: string, time: number) {
   const monthly = Math.min(2900,Number(env.MONTHLY_QUOTA)||0)
   const optOut = env.APP_ORIGIN+'/unsubscribe#'+job.registration_id+'.'+await mac(env.TOKEN_SIGNING_KEY!,'unsubscribe:'+job.registration_id)
   const payload = message(env,workshop,job,optOut,job.first_attempt_at ?? time)
+  const dispatchTime = Math.max(time,clock())
+  if (dispatchTime >= job.expires_at ||
+      (workshop.status === 'published' && workshop.start_utc! <= dispatchTime)) {
+    await finish('suppressed','deadline_elapsed',dispatchTime)
+    return
+  }
   const [budget] = await db.batch([
     db.prepare(`INSERT INTO send_budget(job_id,attempt,day,month)
       SELECT j.id,j.attempts+1,?,? ${joined} WHERE j.id=? AND j.state='leased' AND j.lease_token=?
       AND ${valid} AND j.expires_at>? AND (SELECT count(*) FROM send_budget WHERE day=?)<?
-      AND (SELECT count(*) FROM send_budget WHERE month=?)<?`).bind(day,month,id,lease,time,time,day,daily,month,monthly),
+      AND (SELECT count(*) FROM send_budget WHERE month=?)<?`).bind(day,month,id,lease,dispatchTime,dispatchTime,day,daily,month,monthly),
     db.prepare(`UPDATE email_jobs SET attempts=attempts+1,first_attempt_at=coalesce(first_attempt_at,?),last_attempt_at=?
       WHERE id=? AND state='leased' AND lease_token=? AND EXISTS (SELECT 1 FROM send_budget WHERE job_id=? AND attempt=email_jobs.attempts+1)`)
       .bind(time,time,id,lease,id)
@@ -133,7 +146,7 @@ export async function webhook(request: Request, env: Env, time: number) {
   const stamp = request.headers.get('svix-timestamp')
   const signatures = request.headers.get('svix-signature')
   if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || !stamp || !/^\d+$/.test(stamp) ||
-      Math.abs(time-Number(stamp))>300 || !signatures) return new Response(null,{status:401})
+      Math.abs(time-Number(stamp))>300 || !signatures || signatures.length>2048) return new Response(null,{status:401})
   const raw = await body(request,65536)
   const probes = await Promise.all(signatures.split(' ').filter(s=>s.startsWith('v1,')).map(async s => {
     try { return await verifyMac(unb64(secret.slice(6)),id+'.'+stamp+'.'+raw,s.slice(3)) }

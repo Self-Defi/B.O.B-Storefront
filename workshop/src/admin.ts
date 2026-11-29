@@ -5,7 +5,7 @@ import { csv, html, page } from './presentation.ts'
 import { organizerConference } from './google.ts'
 
 const json = (x: unknown, status = 200) => Response.json(x,{status})
-const form = (csrf: string, w: Workshop) => `<form method="post" action="/api/admin/workshops/${html(w.id)}/actions"><input type="hidden" name="version" value="${w.version}"><input type="hidden" name="csrf" value="${html(csrf)}"><label for="action-${html(w.id)}">Action</label><select id="action-${html(w.id)}" name="action"><option value="publish">Publish</option><option value="pause">Pause</option><option value="resume">Resume</option><option value="held">Mark held</option><option value="reschedule">Reschedule</option><option value="cancel">Cancel</option><option value="conference">Create or check private Meet</option></select><label>New start with offset for reschedule <input name="start" placeholder="2027-01-15T09:00-07:00"></label><label>IANA timezone <input name="timezone" value="${html(w.timezone)}"></label><label>Meet URL for reschedule <input type="url" name="meet_url"></label><label><input type="checkbox" name="confirm" value="yes" required> I confirm this action and have approval for any publish or schedule change.</label><button>Apply action</button></form>`
+const form = (csrf: string, w: Workshop) => `<form method="post" action="/api/admin/workshops/${html(w.id)}/actions"><input type="hidden" name="version" value="${w.version}"><input type="hidden" name="csrf" value="${html(csrf)}"><label for="action-${html(w.id)}">Action</label><select id="action-${html(w.id)}" name="action"><option value="publish">Publish</option><option value="pause">Pause</option><option value="resume">Resume</option><option value="held">Mark held</option><option value="reschedule">Reschedule</option><option value="cancel">Cancel</option><option value="conference">Create or check private Meet</option></select><label>New start with offset for reschedule <input name="start" placeholder="2027-01-15T09:00-07:00"></label><label>IANA timezone <input name="timezone" value="${html(w.timezone)}"></label><label>Meet URL for reschedule <input type="url" name="meet_url"></label><label><input type="checkbox" name="confirm" value="yes" required> I confirm this action and have approval for any publish or schedule change.</label>${w.organizer_event_id ? '<label><input type="checkbox" name="calendar_reconciled" value="yes"> I reconciled the private Google Calendar event for this cancellation or reschedule.</label>' : ''}<button>Apply action</button></form>`
 const createForm = `<form method="post" data-method="POST" action="/api/admin/workshops"><label>Draft slug <input name="slug" pattern="[a-z0-9-]{3,80}" required></label><label>Title <input name="title" maxlength="200" value="${html(title)}" required></label><button>Create draft</button><p role="status"></p></form>`
 const editForm = (w: Workshop) => `<form method="post" data-method="PATCH" action="/api/admin/workshops/${html(w.id)}"><input type="hidden" name="version" value="${w.version}"><label>Capacity <input name="capacity" type="number" min="1" max="100" value="${w.capacity}" required></label><label>Reminder tolerance in seconds <input name="reminder_drift_seconds" type="number" min="60" max="1800" value="${w.reminder_drift_seconds}" required></label>${w.organizer_event_id?'':`<label>Start with UTC offset <input name="start" placeholder="YYYY-MM-DDThh:mm±hh:mm"></label><label>IANA timezone <input name="timezone" value="${html(w.timezone)}"></label><label>Host-supplied Meet URL <input type="url" name="meet_url" value="${html(w.meet_url)}"></label>`}<button>Save draft</button><p role="status"></p></form>`
 const publicFields = 'id,slug,title,status,timezone,start_utc,end_utc,meet_url,capacity,reminder_drift_seconds,schedule_revision,automation_paused,approved_at,version,organizer_calendar_id,organizer_event_id,conference_request_id'
@@ -36,9 +36,13 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
     `INSERT INTO admin_audit(id,actor,action,workshop_id,revision,occurred_at) SELECT ?,?,?,?,?,? ${changed ? 'WHERE changes()=1' : ''}`)
     .bind(uuid(),actor,action,workshop,revision,time)
   if (request.method === 'GET' && w) {
+    if (suffix === '/actions') return json({error:'not_found'},404)
     const offset = Math.max(0,Math.min(100000,Number(url.searchParams.get('offset'))||0))
     const rows = await db.prepare(participants).bind(id,suffix?10000:200,suffix?0:Math.floor(offset)).all<Record<string,unknown>>()
-    if (!suffix) return json({workshop:w, rows:rows.results, offset, next_offset:rows.results.length===200?Math.floor(offset)+200:null})
+    if (!suffix) {
+      const count = await db.prepare('SELECT count(*) AS count FROM registrations WHERE workshop_id=?').bind(w.id).first<{count:number}>()
+      return json({workshop:w, registration_count:count?.count??0, rows:rows.results, offset, next_offset:rows.results.length===200?Math.floor(offset)+200:null})
+    }
     if (suffix === '/export.csv') {
       await audit('export',w.id,w.schedule_revision).run()
       const fields = ['id','full_name','email_original','created_at','opt_out_at','consent_at','consent_version','kind','state','revision','attempts','next_attempt_at','last_error_code','provider_id','accepted_at','delivered_at']
@@ -108,14 +112,16 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
         args = []
         break
       case 'cancel':
+        if (w.organizer_event_id && input.calendar_reconciled !== true && input.calendar_reconciled !== 'yes') return json({error:'private_calendar_confirmation_required'},409)
         if (w.status!=='published') return json({error:'not_published'},409)
         sql = "status='cancelled',schedule_revision=?"
         args = [++revision]
         break
       case 'reschedule':
+        if (w.organizer_event_id && input.calendar_reconciled !== true && input.calendar_reconciled !== 'yes') return json({error:'private_calendar_confirmation_required'},409)
         if (w.status!=='published' || start===null || start<=time || !meet(link) || (w.organizer_event_id && !meet(input.meet_url)))
           return json({error:'invalid_schedule'},409)
-        sql = 'start_utc=?,end_utc=?,timezone=?,meet_url=?,schedule_revision=?,organizer_event_id=NULL,organizer_calendar_id=NULL,conference_request_id=NULL'
+        sql = 'start_utc=?,end_utc=?,timezone=?,meet_url=?,schedule_revision=?'
         args = [start,start+3000,String(input.timezone),link,++revision]
         break
       case 'conference': {

@@ -253,8 +253,8 @@ test('Access denies absent, spoofed and expired tokens and audits authorized CSV
   const jwk = await crypto.subtle.exportKey('jwk',keys.publicKey)
   t.mock.method(globalThis,'fetch',async ()=>Response.json({keys:[{...jwk,kid:'key'}]}))
   const part = x=>b64(new TextEncoder().encode(JSON.stringify(x)))
-  async function token(exp, spoof=false) {
-    const data = part({alg:'RS256',kid:'key'})+'.'+part({iss:issuer,aud:['audience'],email:'operator@example.test',exp})
+  async function token(exp, spoof=false, overrides={}) {
+    const data = part({alg:'RS256',kid:'key'})+'.'+part({iss:issuer,aud:['audience'],email:'operator@example.test',exp,...overrides})
     const sign = spoof ? new Uint8Array([0]) : new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,new TextEncoder().encode(data)))
     return {'Cf-Access-Jwt-Assertion':data+'.'+b64(sign)}
   }
@@ -262,11 +262,17 @@ test('Access denies absent, spoofed and expired tokens and audits authorized CSV
   assert.equal((await request('/admin',{headers:{'Cf-Access-Authenticated-User-Email':'operator@example.test'}})).status,403)
   assert.equal((await request('/admin',{headers:await token(epoch+100,true)})).status,403)
   assert.equal((await request('/admin',{headers:await token(epoch-1)})).status,403)
+  for (const claims of [{aud:['wrong']}, {iss:'https://different.cloudflareaccess.com'},
+    {email:'other@example.test'}, {nbf:epoch+1}, {iat:epoch+31}]) {
+    assert.equal((await request('/admin',{headers:await token(epoch+100,false,claims)})).status,403)
+  }
   const headers=await token(epoch+100)
   const admin=await request('/admin',{headers})
   assert.equal(admin.status,200)
   await submit('a@example.test','local-fixture','=1+1')
   await wait()
+  const overview=await request('/api/admin/workshops/'+fixture,{headers})
+  assert.equal((await overview.json()).registration_count,1)
   const result=await request('/api/admin/workshops/'+fixture+'/export.csv',{headers})
   assert.equal(result.status,200)
   assert.match(await result.text(),/"'=1\+1"/)
@@ -344,4 +350,25 @@ test('follow-up copy and sender are available in HTML and plain text',async t=>{
     assert.match(part,/Building on a Budget/)
     assert.doesNotMatch(part,/abc-defg-hij/)
   }
+})
+
+test('a late scheduled invocation evaluates reminder eligibility at wall-clock time',async t=>{
+  const {env,submit,jobs,wait} = setup(t,{offset:4000})
+  await submit('a@example.test')
+  await wait()
+  await run(env,epoch+400,undefined,()=>epoch+1001)
+  assert.equal(jobs().find(j=>j.kind==='reminder1').state,'suppressed')
+})
+
+test('cron bounds a reminder burst and drains the remainder before expiry',async t=>{
+  const {jobs,submit,tick,wait} = setup(t,{offset:4000})
+  for (let index=0; index<6; index++) {
+    assert.equal((await submit('tester'+index+'@example.test')).status,303)
+    await wait()
+  }
+  await tick(epoch+400)
+  const reminders = () => jobs().filter(job=>job.kind==='reminder1' && job.state==='accepted').length
+  assert.equal(reminders(),4)
+  await tick(epoch+460)
+  assert.equal(reminders(),6)
 })

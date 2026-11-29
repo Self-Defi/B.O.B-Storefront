@@ -8,7 +8,7 @@ import { manage } from './admin.ts'
 const draftSlug = 'agentic-income-lesson-1'
 const generic = () => page('Registration request received','<p>If a seat was available and your registration was accepted, check your inbox for workshop details.</p>')
 const closed = (w: Workshop) => page(w.title,'<p>'+ (w.status==='cancelled'?'This workshop has been cancelled.':'Registration is closed.') +'</p><p>'+html(w.status==='draft' ? 'Date and time to be announced' : schedule(w))+' · 50 minutes · Google Meet</p>')
-const open = (w: Workshop, env: Env, time: number) => w.status==='published' && !w.automation_paused && (env.APP_ENV==='production' || w.slug!==draftSlug) &&
+const open = (w: Workshop, env: Env, time: number) => w.status==='published' && w.approved_at!==null && !w.automation_paused && (env.APP_ENV==='production' || w.slug!==draftSlug) &&
   w.start_utc!==null && w.start_utc>time && meet(w.meet_url) && ready(env)
 const missing = () => page('Page unavailable','<p>Return to the workshop page for current information.</p>',{},404)
 const badInput = () => page('Check your registration','<p>Enter a full name and valid email address, complete the security check, and try again.</p>',{},400)
@@ -18,7 +18,7 @@ function form(w: Workshop, env: Env) {
   const video = https(env.GITHUB_SIGNUP_VIDEO_URL)
   const local = env.APP_ENV === 'local'
   const widget = local ? '<input type="hidden" name="cf-turnstile-response" value="local-fixture">' :
-    '<div class="cf-turnstile" data-sitekey="'+html(env.TURNSTILE_SITE_KEY)+'" data-action="workshop_register"></div>'
+    '<div class="cf-turnstile" data-sitekey="'+html(env.TURNSTILE_SITE_KEY)+'" data-action="workshop_register" data-size="compact"></div>'
   return page(w.title,`<p>${html(schedule(w))} · 50 minutes · Google Meet</p>${env.APP_ENV==='production'?'':'<p><strong>Synthetic testing only</strong></p>'}
     <h2>Before the workshop</h2><ul><li>Laptop or desktop computer</li><li>Reliable internet</li><li>Access to an appropriate LLM</li><li>Free GitHub account</li></ul>
     <details><summary>New to GitHub?</summary><p>${video?'<a href="'+html(video)+'">Create a GitHub Account in 2 Minutes (signup at 0:27)</a> · ':''}<a href="https://github.com/signup">GitHub signup</a> · <a href="https://docs.github.com/en/get-started/start-your-journey/creating-an-account-on-github">GitHub’s written guide</a></p></details>
@@ -119,7 +119,7 @@ export default {
     headers.set('Referrer-Policy','no-referrer')
     headers.set('X-Robots-Tag','noindex, nofollow, noarchive')
     headers.set('X-Content-Type-Options','nosniff')
-    headers.set('Content-Security-Policy',"default-src 'none'; style-src 'self'; connect-src 'self'; img-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    headers.set('Content-Security-Policy',"default-src 'none'; style-src 'self'; connect-src 'self' https://challenges.cloudflare.com; img-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     return new Response(response.body,{status:response.status,headers})
   },
   async scheduled(controller,env) { await run(env,Math.floor(controller.scheduledTime/1000)) }

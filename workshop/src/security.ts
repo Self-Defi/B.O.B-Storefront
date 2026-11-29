@@ -40,15 +40,16 @@ export async function admin(request: Request, env: Env) {
     const issuer = new URL(env.ACCESS_ISSUER)
     if (issuer.origin !== env.ACCESS_ISSUER || !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer.origin)) return null
     const pieces = token.split('.')
-    if (pieces.length !== 3) return null
+    if (pieces.length !== 3 || pieces.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) return null
     const [h,p,s] = pieces
     const decode = (part: string) => JSON.parse(new TextDecoder().decode(unb64(part)))
     const header = decode(h)
     const claims = decode(p)
     const time = now()
-    if (header.alg !== 'RS256' || typeof header.kid !== 'string' || claims.iss !== issuer.origin ||
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid || header.kid.length > 128 || claims.iss !== issuer.origin ||
       !Array.isArray(claims.aud) || !claims.aud.includes(env.ACCESS_AUDIENCE) ||
       !Number.isInteger(claims.exp) || claims.exp <= time ||
+      (claims.iat !== undefined && (!Number.isInteger(claims.iat) || claims.iat > time + 30)) ||
       (claims.nbf !== undefined && (!Number.isInteger(claims.nbf) || claims.nbf > time)) ||
       typeof claims.email !== 'string' || !emailList(env.ADMIN_EMAILS).includes(normalizeEmail(claims.email))) return null
     const response = await fetch(issuer.origin+'/cdn-cgi/access/certs', {redirect:'error', signal:AbortSignal.timeout(5000)})
