@@ -110,13 +110,18 @@ async function process(env: Env, id: string, time: number, clock: () => number) 
   let code = 'network_uncertain'
   try {
     const response = await fetch('https://api.resend.com/emails', {
-      method:'POST', redirect:'error', signal:AbortSignal.timeout(12000),
+      method:'POST', redirect:'manual', signal:AbortSignal.timeout(12000),
       headers:{'Authorization':'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':id},
       body:JSON.stringify(payload)
     })
+    if (response.status >= 300 && response.status < 400) {
+      await finish('permanent_failure','reconcile_required:provider_'+response.status,time)
+      return
+    }
     if (response.ok) {
+      code = 'provider_invalid_acceptance'
       const result = await response.json<{id?:string}>()
-      if (result.id) {
+      if (typeof result?.id === 'string' && result.id) {
         // A concurrent pause or revision can supersede a lease during the provider call.
         const done = await finish('accepted',null,time,result.id)
         if (!done.meta.changes) await db.prepare(`UPDATE email_jobs SET provider_id=?,accepted_at=?,
@@ -136,7 +141,7 @@ async function process(env: Env, id: string, time: number, clock: () => number) 
   }
   const next = time + Math.max(backoff, Math.min(3600,60*2**Math.min(job.attempts,6))+Math.floor(Math.random()*30))
   const retry = next < Math.min(job.expires_at,(job.first_attempt_at??time)+23*3600)
-  await finish(retry ? 'queued' : 'permanent_failure',retry ? code : 'reconcile_required',next)
+  await finish(retry ? 'queued' : 'permanent_failure',retry ? code : 'reconcile_required:'+code,next)
 }
 
 export async function webhook(request: Request, env: Env, time: number) {

@@ -469,3 +469,35 @@ test('staging records only bounded rejection codes and offers a fresh form',asyn
   assert.equal(rows.length,checks.length)
   assert.doesNotMatch(JSON.stringify(rows),/private-token|secret-fixture|example\.test/)
 })
+
+test('Resend redirects are never followed and terminal outcomes preserve a safe reason',async t=>{
+  const {submit,jobs,wait} = setup(t,{environment:{
+    APP_ENV:'staging', EMAIL_PROVIDER:'resend', ALLOW_LIVE_SENDS:'true',
+    ACCESS_ISSUER:issuer,ACCESS_AUDIENCE:'audience',ADMIN_EMAILS:'operator@example.test',
+    TURNSTILE_SITE_KEY:'synthetic',TURNSTILE_SECRET_KEY:'synthetic',RESEND_API_KEY:'synthetic',
+    EMAIL_WEBHOOK_SECRET:'synthetic',GITHUB_SIGNUP_VIDEO_URL:'https://example.test/video',
+    TEST_RECIPIENT_ALLOWLIST:'a@example.test,b@example.test'
+  }})
+  const responses = [
+    new Response('sensitive provider body',{status:307,headers:{Location:'https://other.example.test/'}}),
+    new Response('sensitive provider body',{status:503,headers:{'Retry-After':'864000'}})
+  ]
+  const sends = []
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    if (url.includes('/siteverify')) return Response.json({success:true,hostname:new URL(origin).hostname,action:'workshop_register'})
+    assert.equal(url,'https://api.resend.com/emails')
+    assert.equal(init.redirect,'manual')
+    sends.push(init.headers['Idempotency-Key'])
+    return responses.shift()
+  })
+  for (const email of ['a@example.test','b@example.test']) {
+    assert.equal((await submit(email)).status,303)
+    await wait()
+  }
+  const confirmations = jobs().filter(job=>job.kind==='confirmation')
+  assert.equal(sends.length,2)
+  assert(confirmations.every(job=>job.state==='permanent_failure' && job.attempts===1 && !job.provider_id))
+  assert.deepEqual(confirmations.map(job=>job.last_error_code).sort(),[
+    'reconcile_required:provider_307','reconcile_required:provider_503'
+  ])
+})
