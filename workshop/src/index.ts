@@ -140,7 +140,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext) {
   if (path==='/' && method==='GET') return new Response(null,{status:302,headers:{Location:'/workshop/'+draftSlug}})
   if (path==='/admin' || path.startsWith('/api/admin/')) {
     const actor = await admin(request,env)
-    return actor ? manage(request,env,actor,time) : new Response(null,{status:403})
+    if (actor) return manage(request,env,actor,time)
+    return path === '/admin'
+      ? page('Administrator access denied','<p>Sign in with the authorized B.O.B. administrator account and try again.</p><p><a href="/cdn-cgi/access/logout">Sign out of Cloudflare Access</a></p>',{},403)
+      : Response.json({error:'access_denied'},{status:403})
   }
   if (path==='/webhooks/email' && method==='POST') return webhook(request,env,time)
   if (path==='/unsubscribe' && ['GET','POST'].includes(method)) return unsubscribe(request,env,time)
