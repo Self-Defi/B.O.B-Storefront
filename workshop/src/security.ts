@@ -69,8 +69,10 @@ export async function turnstile(request: Request, env: Env, value: string) {
   try {
     const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method:'POST', body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:value}),
-      redirect:'error', signal:AbortSignal.timeout(5000)
+      // Inspect redirects without forwarding the Siteverify secret.
+      redirect:'manual', signal:AbortSignal.timeout(5000)
     })
+    if (response.status>=300 && response.status<400) return 'challenge_redirect'
     if (!response.ok) return 'challenge_http_error'
     let result
     try { result = await response.json<{success?:boolean; hostname?:string; action?:string; 'error-codes'?:unknown}>() }

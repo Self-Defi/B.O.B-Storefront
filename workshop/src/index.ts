@@ -79,7 +79,7 @@ async function register(request: Request, env: Env, ctx: ExecutionContext, w: Wo
       'Complete a new security check before submitting again.')
     if (['challenge_missing','challenge_provider_missing_token','challenge_invalid','challenge_too_long'].includes(challenge))
       return reject(challenge,'Complete the security check','Complete the security check on the form and wait for it to succeed before registering.')
-    const unavailable = ['challenge_secret_missing','challenge_secret_invalid','challenge_http_error',
+    const unavailable = ['challenge_secret_missing','challenge_secret_invalid','challenge_redirect','challenge_http_error',
       'challenge_invalid_response','challenge_provider_bad_request','challenge_provider_error','challenge_timeout','challenge_network_error'].includes(challenge)
     return reject(challenge,'Security check could not be verified',
       'Open a fresh form and complete the security check again. If it still fails, contact the workshop organizer.',unavailable?503:400)

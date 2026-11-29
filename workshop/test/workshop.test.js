@@ -385,6 +385,7 @@ test('native form policy preserves same-origin POST and rejected registrations r
   let validChallenge=false
   t.mock.method(globalThis,'fetch',async (url,init)=>{
     assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify')
+    assert.equal(init.redirect,'manual')
     assert.equal(init.body.get('secret'),'secret-fixture')
     return Response.json({success:validChallenge,hostname:new URL(origin).hostname,action:'workshop_register'})
   })
@@ -433,7 +434,11 @@ test('staging records only bounded rejection codes and offers a fresh form',asyn
   }})
   const valid={success:true,hostname:new URL(origin).hostname,action:'workshop_register'}
   let reply=()=>Response.json(valid)
-  t.mock.method(globalThis,'fetch',async ()=>reply())
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify')
+    assert.equal(init.redirect,'manual')
+    return reply()
+  })
   const checks=[
     ['name',()=>submit('a@example.test','private-token',''),400,/Check your name/],
     ['email',()=>submit('invalid','private-token'),400,/Check your email address/],
@@ -443,6 +448,7 @@ test('staging records only bounded rejection codes and offers a fresh form',asyn
     ['challenge_secret_invalid',()=>{reply=()=>Response.json({success:false,'error-codes':['invalid-input-secret']});return submit('a@example.test','private-token')},503,/Security check could not be verified/],
     ['challenge_hostname',()=>{reply=()=>Response.json({...valid,hostname:'foreign.example.test'});return submit('a@example.test','private-token')},400,/Security check could not be verified/],
     ['challenge_action',()=>{reply=()=>Response.json({...valid,action:'different'});return submit('a@example.test','private-token')},400,/Security check could not be verified/],
+    ['challenge_redirect',()=>{reply=()=>new Response(null,{status:307,headers:{Location:'https://unexpected.example.test'}});return submit('a@example.test','private-token')},503,/Security check could not be verified/],
     ['challenge_http_error',()=>{reply=()=>new Response(null,{status:503});return submit('a@example.test','private-token')},503,/Security check could not be verified/],
     ['challenge_provider_rejected',()=>{reply=()=>Response.json({success:false,'error-codes':['private-token']});return submit('a@example.test','private-token')},400,/Security check could not be verified/],
     ['staging_recipient',()=>{reply=()=>Response.json(valid);return submit('other@example.test','private-token')},403,/Staging test details required/],
