@@ -34,13 +34,18 @@ export async function body(request: Request, limit = 8192) {
   }
 }
 export async function admin(request: Request, env: Env) {
+  const deny = (reason: string) => {
+    if (env.APP_ENV === 'staging') console.warn('admin_auth_rejected', reason)
+    return null
+  }
   const token = request.headers.get('Cf-Access-Jwt-Assertion') ?? cookie(request,'CF_Authorization')
-  if (!token || token.length > 8192 || !env.ACCESS_ISSUER || !env.ACCESS_AUDIENCE) return null
+  if (!token) return deny('token_missing')
+  if (token.length > 8192 || !env.ACCESS_ISSUER || !env.ACCESS_AUDIENCE) return deny('token_or_configuration_invalid')
   try {
     const issuer = new URL(env.ACCESS_ISSUER)
-    if (issuer.origin !== env.ACCESS_ISSUER || !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer.origin)) return null
+    if (issuer.origin !== env.ACCESS_ISSUER || !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer.origin)) return deny('issuer_configuration')
     const pieces = token.split('.')
-    if (pieces.length !== 3 || pieces.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) return null
+    if (pieces.length !== 3 || pieces.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) return deny('token_format')
     const [h,p,s] = pieces
     const decode = (part: string) => JSON.parse(new TextDecoder().decode(unb64(part)))
     const header = decode(h)
@@ -51,15 +56,15 @@ export async function admin(request: Request, env: Env) {
       !Number.isInteger(claims.exp) || claims.exp <= time ||
       (claims.iat !== undefined && (!Number.isInteger(claims.iat) || claims.iat > time + 30)) ||
       (claims.nbf !== undefined && (!Number.isInteger(claims.nbf) || claims.nbf > time)) ||
-      typeof claims.email !== 'string' || !emailList(env.ADMIN_EMAILS).includes(normalizeEmail(claims.email))) return null
+      typeof claims.email !== 'string' || !emailList(env.ADMIN_EMAILS).includes(normalizeEmail(claims.email))) return deny('claims_rejected')
     const response = await fetch(issuer.origin+'/cdn-cgi/access/certs', {redirect:'error', signal:AbortSignal.timeout(5000)})
-    if (!response.ok) return null
+    if (!response.ok) return deny('certificate_http_error')
     const certificates = await response.json<{keys: Array<JsonWebKey & {kid: string}>}>()
     const jwk = certificates.keys.find(k => k.kid === header.kid && k.kty === 'RSA')
-    if (!jwk) return null
+    if (!jwk) return deny('certificate_key_missing')
     const publicKey = await crypto.subtle.importKey('jwk', jwk, {name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'}, false, ['verify'])
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, unb64(s), encoder.encode(h+'.'+p)) ? normalizeEmail(claims.email) : null
-  } catch { return null }
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, unb64(s), encoder.encode(h+'.'+p)) ? normalizeEmail(claims.email) : deny('signature_invalid')
+  } catch { return deny('verification_exception') }
 }
 export async function turnstile(request: Request, env: Env, value: string) {
   if (!value) return 'challenge_missing'
