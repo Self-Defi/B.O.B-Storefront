@@ -11,7 +11,6 @@ const closed = (w: Workshop) => page(w.title,'<p>'+ (w.status==='cancelled'?'Thi
 const open = (w: Workshop, env: Env, time: number) => w.status==='published' && w.approved_at!==null && !w.automation_paused && (env.APP_ENV==='production' || w.slug!==draftSlug) &&
   w.start_utc!==null && w.start_utc>time && meet(w.meet_url) && ready(env)
 const missing = () => page('Page unavailable','<p>Return to the workshop page for current information.</p>',{},404)
-const badInput = () => page('Check your registration','<p>Enter a full name and valid email address, complete the security check, and try again.</p>',{},400)
 const allowedAssets = new Set(['/style.css','/unsubscribe.js','/admin.js','/bob-wordmark.webp','/bob-wordmark.png'])
 
 function form(w: Workshop, env: Env) {
@@ -28,32 +27,67 @@ function form(w: Workshop, env: Env) {
 }
 
 async function register(request: Request, env: Env, ctx: ExecutionContext, w: Workshop, time: number) {
-  if (!open(w,env,time)) return closed(w)
-  if (!sameOrigin(request,env)) return page('Registration could not be verified',
-    '<p>Open the workshop registration page again and resubmit the form.</p>',{},403)
+  const db = env.DB
+  const record = (reason: string) => {
+    if (env.APP_ENV !== 'staging') return
+    const minute = Math.floor(time / 60) * 60
+    ctx.waitUntil(db.batch([
+      db.prepare('DELETE FROM registration_diagnostics WHERE minute < ?').bind(minute - 86400),
+      db.prepare(`INSERT INTO registration_diagnostics(minute,reason,count) VALUES(?,?,1)
+        ON CONFLICT(minute,reason) DO UPDATE SET count=count+1`).bind(minute,reason)
+    ]).catch(() => undefined))
+  }
+  const reject = (reason: string, title: string, message: string, status=400, headers: HeadersInit={}) => {
+    record(reason)
+    return page(title,'<p>'+html(message)+'</p><p><a href="/workshop/'+html(w.slug)+'">Open a fresh registration form</a></p>',headers,status)
+  }
+  if (!open(w,env,time)) {
+    record('registration_closed')
+    return closed(w)
+  }
+  if (!sameOrigin(request,env)) return reject('origin','Registration could not be verified',
+    'Open the workshop registration page again and resubmit the form.',403)
   const contentType = request.headers.get('Content-Type')?.split(';',1)[0].trim().toLowerCase()
-  if (contentType !== 'application/x-www-form-urlencoded') return badInput()
+  if (contentType !== 'application/x-www-form-urlencoded') return reject('content_type','Unsupported submission',
+    'Submit your registration using the workshop form.')
+  if (!request.body) return reject('body_missing','Empty submission','Return to the workshop form and enter your details.')
   let raw: string
   try { raw = await body(request) }
   catch (error) {
-    if (!(error instanceof Response) || error.status !== 413) throw error
-    return page('Registration submission is too large','<p>Reopen the workshop form and try again.</p>',{},413)
+    if (!(error instanceof Response) || error.status !== 413) return reject('body_read','Could not read your submission','Please try again.',503)
+    return reject('body_too_large','Registration submission is too large','Return to the workshop form and try again.',413)
   }
   const data = new URLSearchParams(raw)
+  if (['full_name','email','cf-turnstile-response'].some(field=>data.getAll(field).length>1))
+    return reject('duplicate_fields','Could not read your submission','Return to the workshop form and try again.')
   const name = data.get('full_name')?.trim() ?? ''
   const email = data.get('email')?.trim() ?? ''
   const emailKey = normalizeEmail(email)
-  if (!name || name.length>120 || /[\u0000-\u001f\u007f]/.test(name) || email.length>254 ||
-      !/^[^\s@<>,";]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email)) return badInput()
-  const db = env.DB
+  if (!name || name.length>120 || /[\u0000-\u001f\u007f]/.test(name))
+    return reject('name','Check your name','Enter your full name, up to 120 characters.')
+  if (email.length>254 || !/^[^\s@<>,";]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email))
+    return reject('email','Check your email address','Enter a valid email address.')
   const bucketWindow = Math.floor(time/600)
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
   const bucket = await mac(env.SUPPRESSION_HMAC_KEY!, 'rate:'+w.id+':'+bucketWindow+':'+ip)
   const limit = await db.prepare(`INSERT INTO rate_limits(bucket,attempts,expires_at) VALUES(?,1,?)
     ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 WHERE attempts<15 RETURNING attempts`).bind(bucket,(bucketWindow+1)*600).first()
-  if (!limit) return page('Try again later','<p>Please wait before trying another submission.</p>',{'Retry-After':'600'},429)
-  if (!await turnstile(request,env,data.get('cf-turnstile-response')??'')) return badInput()
-  if (env.APP_ENV==='staging' && (!/^synthetic\b/i.test(name) || !emailList(env.TEST_RECIPIENT_ALLOWLIST).includes(emailKey))) return generic()
+  if (!limit) return reject('rate_limit','Try again later','Wait ten minutes before trying another submission.',429,{'Retry-After':'600'})
+  const challenge = await turnstile(request,env,data.get('cf-turnstile-response')??'')
+  if (challenge) {
+    if (challenge==='challenge_expired_or_replayed') return reject(challenge,'Security check expired',
+      'Complete a new security check before submitting again.')
+    if (['challenge_missing','challenge_provider_missing_token','challenge_invalid','challenge_too_long'].includes(challenge))
+      return reject(challenge,'Complete the security check','Complete the security check on the form and wait for it to succeed before registering.')
+    const unavailable = ['challenge_secret_missing','challenge_secret_invalid','challenge_http_error',
+      'challenge_invalid_response','challenge_provider_bad_request','challenge_provider_error','challenge_timeout','challenge_network_error'].includes(challenge)
+    return reject(challenge,'Security check could not be verified',
+      'Open a fresh form and complete the security check again. If it still fails, contact the workshop organizer.',unavailable?503:400)
+  }
+  if (env.APP_ENV==='staging' && (!/^synthetic\b/i.test(name) || !emailList(env.TEST_RECIPIENT_ALLOWLIST).includes(emailKey))) {
+    return reject(!/^synthetic\b/i.test(name)?'staging_name':'staging_recipient','Staging test details required',
+      'This preview only accepts an authorized test email and a name starting with Synthetic.',403)
+  }
   const secret = randomToken()
   const registration = uuid()
   const result = await db.prepare(`INSERT INTO registrations(id,workshop_id,full_name,email_original,email_key,
@@ -62,7 +96,10 @@ async function register(request: Request, env: Env, ctx: ExecutionContext, w: Wo
     ON CONFLICT(workshop_id,email_key) DO NOTHING`).bind(
     registration,w.id,name,email,emailKey,'2026-11-28-v1',time,await hash(secret),time+3600,time,
     await mac(env.SUPPRESSION_HMAC_KEY!,'email:'+emailKey),w.id,w.version).run()
-  if (!result.meta.changes) return generic()
+  if (!result.meta.changes) {
+    record('registration_not_created')
+    return generic()
+  }
   ctx.waitUntil(confirmationRun(env,time,registration).catch(() => undefined))
   return new Response(null,{status:303,headers:{
     Location:'/confirmation','Set-Cookie':'__Host-bob-receipt='+secret+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600'

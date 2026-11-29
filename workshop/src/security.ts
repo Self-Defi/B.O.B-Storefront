@@ -62,15 +62,35 @@ export async function admin(request: Request, env: Env) {
   } catch { return null }
 }
 export async function turnstile(request: Request, env: Env, value: string) {
-  if (env.APP_ENV === 'local' && env.EMAIL_PROVIDER === 'mock') return value === 'local-fixture'
-  if (!value || value.length > 2048 || !env.TURNSTILE_SECRET_KEY) return false
+  if (!value) return 'challenge_missing'
+  if (value.length > 2048) return 'challenge_too_long'
+  if (env.APP_ENV === 'local' && env.EMAIL_PROVIDER === 'mock') return value === 'local-fixture' ? null : 'challenge_invalid'
+  if (!env.TURNSTILE_SECRET_KEY) return 'challenge_secret_missing'
   try {
     const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method:'POST', body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:value}),
       redirect:'error', signal:AbortSignal.timeout(5000)
     })
-    if (!response.ok) return false
-    const result = await response.json<{success:boolean; hostname:string; action:string}>()
-    return result.success === true && result.hostname === new URL(request.url).hostname && result.action === 'workshop_register'
-  } catch { return false }
+    if (!response.ok) return 'challenge_http_error'
+    let result
+    try { result = await response.json<{success?:boolean; hostname?:string; action?:string; 'error-codes'?:unknown}>() }
+    catch { return 'challenge_invalid_response' }
+    if (typeof result?.success !== 'boolean') return 'challenge_invalid_response'
+    if (!result.success) {
+      const codes = Array.isArray(result['error-codes']) ? result['error-codes'] : []
+      if (codes.includes('invalid-input-secret')) return 'challenge_secret_invalid'
+      if (codes.includes('missing-input-secret')) return 'challenge_secret_missing'
+      if (codes.includes('timeout-or-duplicate')) return 'challenge_expired_or_replayed'
+      if (codes.includes('missing-input-response')) return 'challenge_provider_missing_token'
+      if (codes.includes('invalid-input-response')) return 'challenge_invalid'
+      if (codes.includes('bad-request')) return 'challenge_provider_bad_request'
+      if (codes.includes('internal-error')) return 'challenge_provider_error'
+      return 'challenge_provider_rejected'
+    }
+    if (result.hostname !== new URL(request.url).hostname) return 'challenge_hostname'
+    if (result.action !== 'workshop_register') return 'challenge_action'
+    return null
+  } catch (error) {
+    return error instanceof Error && error.name === 'TimeoutError' ? 'challenge_timeout' : 'challenge_network_error'
+  }
 }

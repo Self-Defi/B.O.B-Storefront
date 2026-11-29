@@ -424,3 +424,42 @@ test('native form policy preserves same-origin POST and rejected registrations r
   assert.deepEqual(jobs().filter(j=>j.kind==='confirmation').map(j=>j.state),['accepted'])
   assert.equal(env.ALLOW_LIVE_SENDS,'false')
 })
+
+test('staging records only bounded rejection codes and offers a fresh form',async t=>{
+  const {request,submit,sql,counts,wait}=setup(t,{environment:{
+    APP_ENV:'staging',ACCESS_ISSUER:issuer,ACCESS_AUDIENCE:'audience',ADMIN_EMAILS:'operator@example.test',
+    TURNSTILE_SITE_KEY:'site-fixture',TURNSTILE_SECRET_KEY:'secret-fixture',
+    TEST_RECIPIENT_ALLOWLIST:'a@example.test'
+  }})
+  const valid={success:true,hostname:new URL(origin).hostname,action:'workshop_register'}
+  let reply=()=>Response.json(valid)
+  t.mock.method(globalThis,'fetch',async ()=>reply())
+  const checks=[
+    ['name',()=>submit('a@example.test','private-token',''),400,/Check your name/],
+    ['email',()=>submit('invalid','private-token'),400,/Check your email address/],
+    ['content_type',()=>request(registerPath,{method:'POST',headers:{Origin:origin},body:'text'}),400,/Unsupported submission/],
+    ['challenge_missing',()=>submit('a@example.test',''),400,/Complete the security check/],
+    ['challenge_expired_or_replayed',()=>{reply=()=>Response.json({success:false,'error-codes':['timeout-or-duplicate']});return submit('a@example.test','private-token')},400,/Security check expired/],
+    ['challenge_secret_invalid',()=>{reply=()=>Response.json({success:false,'error-codes':['invalid-input-secret']});return submit('a@example.test','private-token')},503,/Security check could not be verified/],
+    ['challenge_hostname',()=>{reply=()=>Response.json({...valid,hostname:'foreign.example.test'});return submit('a@example.test','private-token')},400,/Security check could not be verified/],
+    ['challenge_action',()=>{reply=()=>Response.json({...valid,action:'different'});return submit('a@example.test','private-token')},400,/Security check could not be verified/],
+    ['challenge_http_error',()=>{reply=()=>new Response(null,{status:503});return submit('a@example.test','private-token')},503,/Security check could not be verified/],
+    ['challenge_provider_rejected',()=>{reply=()=>Response.json({success:false,'error-codes':['private-token']});return submit('a@example.test','private-token')},400,/Security check could not be verified/],
+    ['staging_recipient',()=>{reply=()=>Response.json(valid);return submit('other@example.test','private-token')},403,/Staging test details required/],
+  ]
+  for(const [reason,run,expected,heading] of checks) {
+    const response=await run()
+    assert.equal(response.status,expected,reason)
+    const html=await response.text()
+    assert.match(html,heading)
+    assert.match(html,/Open a fresh registration form/)
+    assert.doesNotMatch(html,/private-token|secret-fixture|a@example\.test/)
+    await wait()
+    assert.equal(sql.prepare('SELECT count FROM registration_diagnostics WHERE reason=?').get(reason)?.count,1,reason)
+  }
+  assert.equal(counts(),0)
+  const rows=sql.prepare('SELECT * FROM registration_diagnostics').all()
+  assert.deepEqual(Object.keys(rows[0]),['minute','reason','count'])
+  assert.equal(rows.length,checks.length)
+  assert.doesNotMatch(JSON.stringify(rows),/private-token|secret-fixture|example\.test/)
+})
