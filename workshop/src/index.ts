@@ -24,14 +24,22 @@ function form(w: Workshop, env: Env) {
     <details><summary>New to GitHub?</summary><p>${video?'<a href="'+html(video)+'">Create a GitHub Account in 2 Minutes (signup at 0:27)</a> · ':''}<a href="https://github.com/signup">GitHub signup</a> · <a href="https://docs.github.com/en/get-started/start-your-journey/creating-an-account-on-github">GitHub’s written guide</a></p></details>
     <form method="post" action="/api/workshops/${html(w.slug)}/register"><label for="full-name">Full name</label><input id="full-name" name="full_name" autocomplete="name" maxlength="120" required>
     <label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
-    <p>${consent}</p>${widget}<button>Register</button></form>`,{},200,!local)
+    <p>${consent}</p>${widget}<button>Register</button></form>`,{'Referrer-Policy':'same-origin'},200,!local)
 }
 
 async function register(request: Request, env: Env, ctx: ExecutionContext, w: Workshop, time: number) {
   if (!open(w,env,time)) return closed(w)
-  if (!sameOrigin(request,env)) return new Response(null,{status:403})
-  if (!request.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) return badInput()
-  const data = new URLSearchParams(await body(request))
+  if (!sameOrigin(request,env)) return page('Registration could not be verified',
+    '<p>Open the workshop registration page again and resubmit the form.</p>',{},403)
+  const contentType = request.headers.get('Content-Type')?.split(';',1)[0].trim().toLowerCase()
+  if (contentType !== 'application/x-www-form-urlencoded') return badInput()
+  let raw: string
+  try { raw = await body(request) }
+  catch (error) {
+    if (!(error instanceof Response) || error.status !== 413) throw error
+    return page('Registration submission is too large','<p>Reopen the workshop form and try again.</p>',{},413)
+  }
+  const data = new URLSearchParams(raw)
   const name = data.get('full_name')?.trim() ?? ''
   const email = data.get('email')?.trim() ?? ''
   const emailKey = normalizeEmail(email)
@@ -116,7 +124,7 @@ export default {
     catch (error) { response = error instanceof Response ? error : page('Temporarily unavailable','<p>Please try again later.</p>',{},503) }
     const headers = new Headers(response.headers)
     headers.set('Cache-Control','no-store, private')
-    headers.set('Referrer-Policy','no-referrer')
+    if (!headers.has('Referrer-Policy')) headers.set('Referrer-Policy','no-referrer')
     headers.set('X-Robots-Tag','noindex, nofollow, noarchive')
     headers.set('X-Content-Type-Options','nosniff')
     headers.set('Content-Security-Policy',"default-src 'none'; style-src 'self'; connect-src 'self' https://challenges.cloudflare.com; img-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")

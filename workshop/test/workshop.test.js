@@ -375,3 +375,52 @@ test('cron bounds a reminder burst and drains the remainder before expiry',async
   await tick(epoch+460)
   assert.equal(reminders(),6)
 })
+
+test('native form policy preserves same-origin POST and rejected registrations render HTML',async t=>{
+  const {env,request,submit,jobs,counts,wait} = setup(t,{environment:{
+    APP_ENV:'staging',ACCESS_ISSUER:issuer,ACCESS_AUDIENCE:'audience',
+    ADMIN_EMAILS:'operator@example.test',TURNSTILE_SITE_KEY:'site-fixture',
+    TURNSTILE_SECRET_KEY:'secret-fixture',TEST_RECIPIENT_ALLOWLIST:'a@example.test'
+  }})
+  let validChallenge=false
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify')
+    assert.equal(init.body.get('secret'),'secret-fixture')
+    return Response.json({success:validChallenge,hostname:new URL(origin).hostname,action:'workshop_register'})
+  })
+  const form=await request('/workshop/'+fixture)
+  assert.equal(form.headers.get('Referrer-Policy'),'same-origin')
+  assert.match(await form.text(),new RegExp('action="'+registerPath+'"'))
+  for(const source of [null,'null','https://other.example.test']){
+    const headers=source===null?{}:{Origin:source}
+    const denial=await request(registerPath,{method:'POST',headers,
+      body:new URLSearchParams({full_name:'Synthetic Tester',email:'a@example.test'})})
+    assert.equal(denial.status,403)
+    assert.match(denial.headers.get('Content-Type'),/^text\/html/)
+    assert.equal(denial.headers.get('Referrer-Policy'),'no-referrer')
+    assert.match(await denial.text(),/Register|Registration/)
+  }
+  const oversized=await request(registerPath,{method:'POST',headers:{Origin:origin},
+    body:new URLSearchParams({full_name:'x'.repeat(9000)})})
+  assert.equal(oversized.status,413)
+  assert.match(oversized.headers.get('Content-Type'),/^text\/html/)
+  assert.equal((await submit('a@example.test','challenge')).status,400)
+  assert.equal(counts(),0)
+  validChallenge=true
+  assert.equal((await submit('other@example.test','challenge')).headers.get('Set-Cookie'),null)
+  assert.equal(counts(),0)
+  const saved=await submit('a@example.test','challenge')
+  assert.equal(saved.status,303)
+  assert.equal(saved.headers.get('Location'),'/confirmation')
+  assert.match(saved.headers.get('Set-Cookie'),/^__Host-bob-receipt=[\w-]+; Path=\/; Secure; HttpOnly; SameSite=Strict/)
+  await wait()
+  const receipt=await request('/confirmation',{headers:{Cookie:session(saved)}})
+  assert.equal(receipt.status,200)
+  assert.equal(receipt.headers.get('Referrer-Policy'),'no-referrer')
+  assert.match(await receipt.text(),/Registration confirmed/)
+  assert.equal((await request('/confirmation')).status,404)
+  assert.equal((await submit('A@example.test','challenge')).headers.get('Set-Cookie'),null)
+  assert.equal(counts(),1)
+  assert.deepEqual(jobs().filter(j=>j.kind==='confirmation').map(j=>j.state),['accepted'])
+  assert.equal(env.ALLOW_LIVE_SENDS,'false')
+})
