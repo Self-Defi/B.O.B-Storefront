@@ -85,7 +85,7 @@ async function register(request: Request, env: Env, ctx: ExecutionContext, w: Wo
       'Open a fresh form and complete the security check again. If it still fails, contact the workshop organizer.',unavailable?503:400)
   }
   if (env.APP_ENV==='staging' && (!/^synthetic\b/i.test(name) || !emailList(env.TEST_RECIPIENT_ALLOWLIST).includes(emailKey))) {
-    return reject(!/^synthetic\b/i.test(name)?'staging_name':'staging_recipient','Staging test details required',
+    return reject(!/^synthetic\b/i.test(name)?'staging_name':'staging_recipient','Test registration details required',
       'This preview only accepts an authorized test email and a name starting with Synthetic.',403)
   }
   const secret = randomToken()
