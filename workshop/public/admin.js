@@ -18,7 +18,7 @@ for (const form of document.querySelectorAll('form[data-method]')) {
     button.disabled = true
     status.textContent = 'Saving…'
     try {
-      const response = await fetch(form.action, {
+      const response = await fetch(form.getAttribute('action'), {
         method: form.dataset.method,
         headers: {'Content-Type':'application/json','X-CSRF-Token':csrf},
         body: JSON.stringify(input)
