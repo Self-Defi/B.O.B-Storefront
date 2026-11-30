@@ -16,11 +16,11 @@ const fixture = 'fixture-pilot'
 const registerPath = '/api/workshops/'+fixture+'/register'
 const issuer = 'https://example.cloudflareaccess.com'
 
-function setup(t, {capacity=25, offset=100000, environment={}} = {}) {
+function setup(t, {capacity=25, offset=100000, environment={}, adminNotifications=true} = {}) {
   const sql = new DatabaseSync(':memory:')
   t.after(()=>sql.close())
   for (const path of readdirSync(new URL('../migrations/',import.meta.url)).sort()) {
-    sql.exec(readFileSync(new URL('../migrations/'+path,import.meta.url),'utf8'))
+    if (adminNotifications || !path.startsWith('0005_')) sql.exec(readFileSync(new URL('../migrations/'+path,import.meta.url),'utf8'))
   }
   sql.prepare(`INSERT INTO workshops(id,slug,title,status,capacity,start_utc,end_utc,timezone,meet_url,approved_at,created_at,updated_at)
     VALUES(?,?,?,'published',?,?,?,'America/Phoenix',?,?,?,?)`).run(
@@ -245,7 +245,7 @@ test('staging provider retries 429 and 5xx, reuses payload after timeout, and ex
 })
 
 test('Access denies absent, spoofed and expired tokens and audits authorized CSV exports',async t=>{
-  const {request,sql,submit,wait} = setup(t,{environment:{
+  const {request,sql,submit,wait,tick} = setup(t,{environment:{
     ACCESS_ISSUER:issuer,ACCESS_AUDIENCE:'audience',ADMIN_EMAILS:'operator@example.test'
   }})
   const keys = await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,
@@ -274,8 +274,12 @@ test('Access denies absent, spoofed and expired tokens and audits authorized CSV
   assert.equal(admin.status,200)
   await submit('a@example.test','local-fixture','=1+1')
   await wait()
+  await tick(epoch)
   const overview=await request('/api/admin/workshops/'+fixture,{headers})
-  assert.equal((await overview.json()).registration_count,1)
+  const detail=await overview.json()
+  assert.equal(detail.registration_count,1)
+  assert.equal(detail.administrator_notifications[0].state,'accepted')
+  assert.match(await (await request('/admin',{headers})).text(),/Administrator notifications: 1 accepted/)
   const result=await request('/api/admin/workshops/'+fixture+'/export.csv',{headers})
   assert.equal(result.status,200)
   assert.match(await result.text(),/"'=1\+1"/)
@@ -500,4 +504,70 @@ test('Resend redirects are never followed and terminal outcomes preserve a safe 
   assert.deepEqual(confirmations.map(job=>job.last_error_code).sort(),[
     'reconcile_required:provider_307','reconcile_required:provider_503'
   ])
+})
+
+test('admin notification migration has no backfill and queues once with seat counts at commit',async t=>{
+  const {sql,submit,counts,wait} = setup(t,{adminNotifications:false,capacity:3})
+  assert.equal((await submit('prior@example.test')).status,303)
+  await wait()
+  sql.exec(readFileSync(new URL('../migrations/0005_admin_notifications.sql',import.meta.url),'utf8'))
+  const admin = () => sql.prepare('SELECT active_registrations,remaining_seats FROM admin_email_jobs ORDER BY active_registrations').all()
+  assert.equal(admin().length,0)
+  const results = await Promise.all([submit('new@example.test'),submit('NEW@example.test'),submit('third@example.test')])
+  assert.equal(results.filter(r=>r.status===303).length,2)
+  await wait()
+  assert.equal(counts(),3)
+  assert.deepEqual(admin().map(r=>[r.active_registrations,r.remaining_seats]),[[2,1],[3,0]])
+})
+
+test('admin notification retries with one stable payload after opt-out and tracks signed delivery separately',async t=>{
+  const secret='isolated-admin-webhook-fixture'
+  const {sql,env,request,submit,wait,tick,jobs} = setup(t,{environment:{
+    APP_ENV:'staging', EMAIL_PROVIDER:'resend', ALLOW_LIVE_SENDS:'true',
+    ACCESS_ISSUER:issuer,ACCESS_AUDIENCE:'audience',ADMIN_EMAILS:'operator@example.test',
+    TURNSTILE_SITE_KEY:'synthetic',TURNSTILE_SECRET_KEY:'synthetic',RESEND_API_KEY:'synthetic',
+    EMAIL_WEBHOOK_SECRET:'whsec_'+btoa(secret),GITHUB_SIGNUP_VIDEO_URL:'https://example.test/video',
+    TEST_RECIPIENT_ALLOWLIST:'a@example.test,selfdefi.bob@gmail.com'
+  }})
+  const adminRequests=[]
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    if (url.includes('/siteverify')) return Response.json({success:true,hostname:new URL(origin).hostname,action:'workshop_register'})
+    const payload=JSON.parse(init.body)
+    if (payload.subject!=='B.O.B. — New Workshop Registration') return new Response(null,{status:422})
+    adminRequests.push({key:init.headers['Idempotency-Key'],payload})
+    return adminRequests.length===1 ? new Response(null,{status:503}) : Response.json({id:'admin-provider-1'})
+  })
+  assert.equal((await submit('a@example.test','synthetic','Synthetic <Tester>')).status,303)
+  await wait()
+  assert.equal(jobs()[0].state,'permanent_failure')
+  const {id}=sql.prepare('SELECT id FROM registrations').get()
+  const token=id+'.'+await mac(env.TOKEN_SIGNING_KEY,'unsubscribe:'+id)
+  await request('/unsubscribe',{method:'POST',headers:{Origin:origin},body:new URLSearchParams({token})})
+  assert.equal(jobs().find(j=>j.kind==='reminder24').state,'suppressed')
+  const notification=()=>sql.prepare('SELECT * FROM admin_email_jobs').get()
+  await tick(epoch+1)
+  assert.equal(notification().state,'queued')
+  const secondAttempt=notification().next_attempt_at
+  await tick(secondAttempt)
+  assert.equal(notification().state,'accepted')
+  assert.equal(notification().attempts,2)
+  assert.deepEqual(adminRequests[0],adminRequests[1])
+  const {payload}=adminRequests[0]
+  assert.deepEqual(payload.to,['selfdefi.bob@gmail.com'])
+  assert.equal(payload.from,'B.O.B. | Building on a Budget <bob@self-defi.com>')
+  assert.match(payload.text,/Synthetic <Tester>/)
+  assert.match(payload.text,/a@example.test/)
+  assert.match(payload.text,/Total active registrations: 1/)
+  assert.match(payload.text,/Remaining available seats: 24/)
+  assert.match(payload.text,/MST/)
+  assert.match(payload.html,/Synthetic &lt;Tester&gt;/)
+  assert(payload.html.includes(origin+'/admin'))
+  assert(!payload.text.includes('meet.google.com'))
+  const event=JSON.stringify({type:'email.delivered',data:{email_id:'admin-provider-1'}})
+  const signature=await mac(secret,'admin_event.'+secondAttempt+'.'+event)
+  const headers={'svix-id':'admin_event','svix-timestamp':String(secondAttempt),'svix-signature':'v1,'+signature}
+  for(let i=0;i<2;i++) assert.equal((await request('/webhooks/email',{method:'POST',headers,body:event})).status,204)
+  assert.equal(notification().state,'delivered')
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM admin_email_events').get().n,1)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM provider_events').get().n,0)
 })

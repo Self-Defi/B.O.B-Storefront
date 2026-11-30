@@ -59,6 +59,15 @@ export interface Job {
   first_attempt_at: number | null
   expires_at: number
 }
+export interface AdminNotificationJob {
+  full_name: string
+  email_original: string
+  created_at: number
+  workshop_title: string
+  active_registrations: number
+  remaining_seats: number
+}
+export const adminNotificationRecipient = 'selfdefi.bob@gmail.com'
 export const title = 'Agentic Income — Lesson 1: From Problem to Opportunity'
 export const consent = 'By registering, you agree to receive a confirmation, up to two reminders, schedule changes or cancellation, and one workshop follow-up. You can opt out at any time.'
 export const now = () => Math.floor(Date.now()/1000)

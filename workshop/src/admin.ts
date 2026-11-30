@@ -23,7 +23,12 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
   const csrf = await mac(csrfSecret,csrfValue)
   if (url.pathname === '/admin' && request.method === 'GET') {
     const listing = await db.prepare('SELECT '+publicFields+' FROM workshops ORDER BY created_at DESC LIMIT 50').all<Workshop>()
-    return page('Workshop administration',`<input type="hidden" id="admin-csrf" value="${html(csrf)}"><section><h2>Create a draft</h2>${createForm}</section><script src="/admin.js" defer></script>`+listing.results.map(w=>`<section><h2>${html(w.title)}</h2><p>${html(w.status)} · ${w.automation_paused ? 'paused' : 'automation enabled'}</p><p>${html(schedule(w))}</p>${w.meet_url ? '<p>Meet: '+html(w.meet_url)+'</p>' : ''}${w.status==='draft' ? editForm(w) : ''}<p><a href="/api/admin/workshops/${html(w.id)}">Participant and delivery status</a> · <a href="/api/admin/workshops/${html(w.id)}/export.csv">Export CSV</a></p>${form(csrf,w)}</section>`).join(''), {
+    const delivery = await db.prepare(`SELECT workshop_id,state,count(*) AS total FROM admin_email_jobs
+      WHERE workshop_id IN (SELECT id FROM workshops ORDER BY created_at DESC LIMIT 50)
+      GROUP BY workshop_id,state`).all<{workshop_id:string;state:string;total:number}>()
+    const notificationSummary = (id: string) => delivery.results.filter(row=>row.workshop_id===id)
+      .map(({state,total})=>total+' '+state.replaceAll('_',' ')).join(' · ') || 'None yet'
+    return page('Workshop administration',`<input type="hidden" id="admin-csrf" value="${html(csrf)}"><section><h2>Create a draft</h2>${createForm}</section><script src="/admin.js" defer></script>`+listing.results.map(w=>`<section><h2>${html(w.title)}</h2><p>${html(w.status)} · ${w.automation_paused ? 'paused' : 'automation enabled'}</p><p>${html(schedule(w))}</p><p>Administrator notifications: ${html(notificationSummary(w.id))}</p>${w.meet_url ? '<p>Meet: '+html(w.meet_url)+'</p>' : ''}${w.status==='draft' ? editForm(w) : ''}<p><a href="/api/admin/workshops/${html(w.id)}">Participant and delivery status</a> · <a href="/api/admin/workshops/${html(w.id)}/export.csv">Export CSV</a></p>${form(csrf,w)}</section>`).join(''), {
       'Set-Cookie':'__Host-bob-csrf='+csrf+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600',
       'X-CSRF-Token':csrf
     })
@@ -41,7 +46,10 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
     const rows = await db.prepare(participants).bind(id,suffix?10000:200,suffix?0:Math.floor(offset)).all<Record<string,unknown>>()
     if (!suffix) {
       const count = await db.prepare('SELECT count(*) AS count FROM registrations WHERE workshop_id=?').bind(w.id).first<{count:number}>()
-      return json({workshop:w, registration_count:count?.count??0, rows:rows.results, offset, next_offset:rows.results.length===200?Math.floor(offset)+200:null})
+      const notifications = await db.prepare(`SELECT registration_id,state,attempts,next_attempt_at,last_error_code,provider_id,accepted_at,delivered_at
+        FROM admin_email_jobs WHERE workshop_id=? ORDER BY due_at DESC,id LIMIT 100`).bind(w.id).all()
+      return json({workshop:w, registration_count:count?.count??0, rows:rows.results,
+        administrator_notifications:notifications.results, offset, next_offset:rows.results.length===200?Math.floor(offset)+200:null})
     }
     if (suffix === '/export.csv') {
       await audit('export',w.id,w.schedule_revision).run()
