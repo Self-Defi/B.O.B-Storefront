@@ -20,7 +20,7 @@ function setup(t, {capacity=25, offset=100000, environment={}, adminNotification
   const sql = new DatabaseSync(':memory:')
   t.after(()=>sql.close())
   for (const path of readdirSync(new URL('../migrations/',import.meta.url)).sort()) {
-    if (adminNotifications || !path.startsWith('0005_')) sql.exec(readFileSync(new URL('../migrations/'+path,import.meta.url),'utf8'))
+    if (adminNotifications || !/^000[56]_/.test(path)) sql.exec(readFileSync(new URL('../migrations/'+path,import.meta.url),'utf8'))
   }
   sql.prepare(`INSERT INTO workshops(id,slug,title,status,capacity,start_utc,end_utc,timezone,meet_url,approved_at,created_at,updated_at)
     VALUES(?,?,?,'published',?,?,?,'America/Phoenix',?,?,?,?)`).run(
@@ -31,7 +31,8 @@ function setup(t, {capacity=25, offset=100000, environment={}, adminNotification
       bind: (...bound) => statement(query,bound),
       first: async () => compiled.get(...values)??null,
       all: async () => ({results:compiled.all(...values)}),
-      run: async () => ({meta:{changes:Number(compiled.run(...values).changes)}})
+      run: async () => /^SELECT\b/i.test(query) ? {results:compiled.all(...values),meta:{changes:0}} :
+        ({meta:{changes:Number(compiled.run(...values).changes)}})
     }
   }
   const DB = {
@@ -245,13 +246,17 @@ test('staging provider retries 429 and 5xx, reuses payload after timeout, and ex
 })
 
 test('Access denies absent, spoofed and expired tokens and audits authorized CSV exports',async t=>{
-  const {request,sql,submit,wait,tick} = setup(t,{environment:{
+  const {request,sql,submit,wait,tick,counts} = setup(t,{environment:{
     ACCESS_ISSUER:issuer,ACCESS_AUDIENCE:'audience',ADMIN_EMAILS:'operator@example.test'
   }})
   const keys = await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,
     publicExponent:new Uint8Array([1,0,1])},true,['sign','verify'])
   const jwk = await crypto.subtle.exportKey('jwk',keys.publicKey)
-  t.mock.method(globalThis,'fetch',async ()=>Response.json({keys:[{...jwk,kid:'key'}]}))
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(url,issuer+'/cdn-cgi/access/certs')
+    assert.equal(options.redirect,'manual')
+    return Response.json({keys:[{...jwk,kid:'key'}]})
+  })
   const part = x=>b64(new TextEncoder().encode(JSON.stringify(x)))
   async function token(exp, spoof=false, overrides={}) {
     const data = part({alg:'RS256',kid:'key'})+'.'+part({iss:issuer,aud:['audience'],email:'operator@example.test',exp,...overrides})
@@ -279,7 +284,7 @@ test('Access denies absent, spoofed and expired tokens and audits authorized CSV
   const detail=await overview.json()
   assert.equal(detail.registration_count,1)
   assert.equal(detail.administrator_notifications[0].state,'accepted')
-  assert.match(await (await request('/admin',{headers})).text(),/Administrator notifications: 1 accepted/)
+  assert.match(await (await request('/admin',{headers})).text(),/Administrator notification delivery/)
   const result=await request('/api/admin/workshops/'+fixture+'/export.csv',{headers})
   assert.equal(result.status,200)
   assert.match(await result.text(),/"'=1\+1"/)
@@ -292,6 +297,33 @@ test('Access denies absent, spoofed and expired tokens and audits authorized CSV
   assert.equal((await request(url,init)).status,200)
   assert.equal((await request(url,init)).status,409)
   assert.deepEqual(sql.prepare('SELECT action FROM admin_audit ORDER BY rowid').all().map(x=>x.action),['export','pause'])
+  const act=(input)=>request(url,{...init,body:JSON.stringify(input)})
+  assert.equal((await act({version:1,confirm:true,action:'resume'})).status,200)
+  assert.equal((await act({version:2,confirm:true,action:'pause_registration'})).status,200)
+  assert.match(await (await request('/workshop/'+fixture)).text(),/Registration is closed/)
+  assert.equal(sql.prepare('SELECT automation_paused FROM workshops WHERE id=?').get(fixture).automation_paused,0)
+  assert.equal((await act({version:3,confirm:true,action:'resume_registration'})).status,200)
+  assert.equal((await act({version:4,confirm:false,action:'meeting',meet_url:'https://meet.google.com/xyz-abcd-xyz'})).status,409)
+  assert.equal((await act({version:4,confirm:true,action:'meeting',meet_url:'https://meet.google.com/xyz-abcd-xyz'})).status,200)
+  assert.equal(sql.prepare("SELECT count(*) n FROM email_jobs WHERE kind='reschedule'").get().n,1)
+  const protectedPage=await (await request('/admin',{headers})).text()
+  assert(protectedPage.includes('Launch Google Meet') && protectedPage.includes('Copy meeting link'))
+  assert.match(protectedPage,/xyz-abcd-xyz/)
+  assert.doesNotMatch(await (await request('/workshop/'+fixture)).text(),/xyz-abcd-xyz/)
+  assert.doesNotMatch(await (await request('/api/admin/workshops/'+fixture)).text(),/xyz-abcd-xyz/)
+  const normal=sql.prepare("SELECT id FROM registrations WHERE email_key='a@example.test'").get().id
+  assert.equal((await act({version:5,confirm:true,action:'remove_test',registration_id:normal})).status,409)
+  assert.equal((await submit('selfdefi.bob@gmail.com')).status,303)
+  await wait()
+  const synthetic=sql.prepare("SELECT id FROM registrations WHERE email_key='selfdefi.bob@gmail.com'").get().id
+  assert.equal((await act({version:5,confirm:true,action:'capacity',capacity:1})).status,409)
+  assert.equal((await act({version:5,confirm:true,action:'remove_test',registration_id:synthetic})).status,200)
+  assert.equal(counts(),2)
+  assert.equal(sql.prepare('SELECT removed_at FROM registrations WHERE id=?').get(synthetic).removed_at,epoch)
+  assert.equal(sql.prepare('SELECT state FROM admin_email_jobs WHERE registration_id=?').get(synthetic).state,'suppressed')
+  assert.equal((await act({version:5,confirm:true,action:'capacity',capacity:1})).status,200)
+  assert.doesNotMatch(await (await request('/admin',{headers})).text(),/selfdefi\.bob@gmail\.com/)
+  assert.equal((await submit('full@example.test')).headers.get('Set-Cookie'),null)
 })
 
 test('calendar escapes and folds Unicode and DST requires the correct offset',()=>{
@@ -510,7 +542,9 @@ test('admin notification migration has no backfill and queues once with seat cou
   const {sql,submit,counts,wait} = setup(t,{adminNotifications:false,capacity:3})
   assert.equal((await submit('prior@example.test')).status,303)
   await wait()
-  sql.exec(readFileSync(new URL('../migrations/0005_admin_notifications.sql',import.meta.url),'utf8'))
+  for (const name of ['0005_admin_notifications.sql','0006_admin_dashboard.sql']) {
+    sql.exec(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8'))
+  }
   const admin = () => sql.prepare('SELECT active_registrations,remaining_seats FROM admin_email_jobs ORDER BY active_registrations').all()
   assert.equal(admin().length,0)
   const results = await Promise.all([submit('new@example.test'),submit('NEW@example.test'),submit('third@example.test')])

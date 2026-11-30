@@ -38,6 +38,7 @@ export interface Workshop {
   timezone: string
   meet_url: string | null
   automation_paused: number
+  registration_paused: number
   capacity: number
   schedule_revision: number
   reminder_drift_seconds: number
