@@ -1,0 +1,19 @@
+{
+  "name": "bob-workshop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint src test public",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test",
+    "dev": "wrangler dev --local --test-scheduled"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261128.1",
+    "@types/node": "24.19.4",
+    "@typescript-eslint/parser": "8.74.0",
+    "eslint": "9.39.5",
+    "typescript": "5.9.3",
+    "wrangler": "4.169.0"
+  }
+}

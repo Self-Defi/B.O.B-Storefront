@@ -1,0 +1,150 @@
+// Replace staging and production placeholder D1 IDs before any remote command.
+// Request logs and traces are disabled for routes that handle private receipts and participant data.
+{
+  "name": "bob-workshops-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "observability": {
+    "enabled": false,
+    "logs": {
+      "enabled": false,
+      "invocation_logs": false
+    },
+    "traces": {
+      "enabled": false
+    }
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
+  "vars": {
+    "ALLOW_LIVE_SENDS": "false",
+    "EMAIL_PROVIDER": "mock",
+    "EMAIL_FROM": "B.O.B. | Building on a Budget <bob@self-defi.com>",
+    "EMAIL_REPLY_TO": "bob@self-defi.com",
+    "SANDBOX_URL": "https://github.com/Self-Defi/BOB-Sandbox/discussions",
+    "DAILY_QUOTA": "90",
+    "MONTHLY_QUOTA": "2800",
+    "RETENTION_DAYS": "0",
+    "CONSULTATION_URL": "",
+    "GITHUB_SIGNUP_VIDEO_URL": "https://www.youtube.com/watch?v=0mxErQR3eVQ&t=27s",
+    "ACCESS_ISSUER": "",
+    "ACCESS_AUDIENCE": "",
+    "ADMIN_EMAILS": "",
+    "TURNSTILE_SITE_KEY": "",
+    "TEST_RECIPIENT_ALLOWLIST": "",
+    "GOOGLE_CALENDAR_ID": "",
+    "GOOGLE_CLIENT_ID": "",
+    "APP_ENV": "local",
+    "APP_ORIGIN": "http://localhost:8787"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bob-workshops-local",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "staging": {
+      "vars": {
+        "ALLOW_LIVE_SENDS": "false",
+        "EMAIL_PROVIDER": "mock",
+        "EMAIL_FROM": "B.O.B. | Building on a Budget <bob@self-defi.com>",
+        "EMAIL_REPLY_TO": "bob@self-defi.com",
+        "SANDBOX_URL": "https://github.com/Self-Defi/BOB-Sandbox/discussions",
+        "DAILY_QUOTA": "90",
+        "MONTHLY_QUOTA": "2800",
+        "RETENTION_DAYS": "0",
+        "CONSULTATION_URL": "",
+        "GITHUB_SIGNUP_VIDEO_URL": "https://www.youtube.com/watch?v=0mxErQR3eVQ&t=27s",
+        "ACCESS_ISSUER": "",
+        "ACCESS_AUDIENCE": "",
+        "ADMIN_EMAILS": "",
+        "TURNSTILE_SITE_KEY": "",
+        "TEST_RECIPIENT_ALLOWLIST": "",
+        "GOOGLE_CALENDAR_ID": "",
+        "GOOGLE_CLIENT_ID": "",
+        "APP_ENV": "staging",
+        "APP_ORIGIN": "https://workshops-staging.self-defi.com"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "bob-workshops-staging",
+          "database_id": "00000000-0000-0000-0000-000000000002",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "name": "bob-workshops-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        {
+          "pattern": "workshops-staging.self-defi.com",
+          "custom_domain": true
+        }
+      ],
+      "triggers": {
+        "crons": [
+          "* * * * *"
+        ]
+      }
+    },
+    "production": {
+      "vars": {
+        "ALLOW_LIVE_SENDS": "false",
+        "EMAIL_PROVIDER": "mock",
+        "EMAIL_FROM": "B.O.B. | Building on a Budget <bob@self-defi.com>",
+        "EMAIL_REPLY_TO": "bob@self-defi.com",
+        "SANDBOX_URL": "https://github.com/Self-Defi/BOB-Sandbox/discussions",
+        "DAILY_QUOTA": "90",
+        "MONTHLY_QUOTA": "2800",
+        "RETENTION_DAYS": "0",
+        "CONSULTATION_URL": "",
+        "GITHUB_SIGNUP_VIDEO_URL": "https://www.youtube.com/watch?v=0mxErQR3eVQ&t=27s",
+        "ACCESS_ISSUER": "",
+        "ACCESS_AUDIENCE": "",
+        "ADMIN_EMAILS": "",
+        "TURNSTILE_SITE_KEY": "",
+        "TEST_RECIPIENT_ALLOWLIST": "",
+        "GOOGLE_CALENDAR_ID": "",
+        "GOOGLE_CLIENT_ID": "",
+        "APP_ENV": "production",
+        "APP_ORIGIN": "https://workshops.self-defi.com"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "bob-workshops-production",
+          "database_id": "00000000-0000-0000-0000-000000000003",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "name": "bob-workshops-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        {
+          "pattern": "workshops.self-defi.com",
+          "custom_domain": true
+        }
+      ],
+      "triggers": {
+        "crons": [
+          "* * * * *"
+        ]
+      }
+    }
+  }
+}

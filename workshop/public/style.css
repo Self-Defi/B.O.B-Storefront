@@ -1,0 +1,58 @@
+:root{color-scheme:light;--charcoal:#171816;--ivory:#f8f6f0;--gold:#b58a3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ivory);color:var(--charcoal);font:1rem/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+header{background:var(--charcoal);border-bottom:.25rem solid var(--gold);padding:1rem max(1rem,calc((100vw - 44rem)/2))}
+header img{display:block;width:min(15rem,100%);height:auto;margin-inline:auto}
+main,footer{max-width:46rem;margin:auto;padding:1.5rem 1rem}
+h1{text-align:center;font-size:clamp(1.65rem,5vw,2.6rem);line-height:1.15}
+h2{font-size:1.25rem}
+footer{text-align:center;border-top:1px solid #d8ceba}
+footer p{margin:.25rem 0}
+form{display:grid;gap:.7rem;margin:1.5rem auto;max-width:30rem}
+input,select,button{font:inherit;padding:.6rem;border:1px solid #686659;border-radius:.25rem;max-width:100%}
+button{background:var(--charcoal);color:var(--ivory);border-color:var(--charcoal);cursor:pointer;text-align:center}
+a{color:#61430f;text-underline-offset:.2em}
+:focus-visible{outline:3px solid #815b15;outline-offset:3px}
+
+main:has(> form[action^="/api/workshops/"]){
+  width:100%;
+  max-width:32rem;
+  margin-inline:auto;
+}
+main:has(> form[action^="/api/workshops/"]) > p{text-align:center}
+
+form[action^="/api/workshops/"]{
+  grid-template-columns:minmax(0,1fr);
+  width:100%;
+  max-width:none;
+  margin-inline:0;
+}
+form[action^="/api/workshops/"] > :is(input:not([type="hidden"]),button){
+  display:block;
+  width:100%;
+  min-width:0;
+  min-height:2.75rem;
+}
+form[action^="/api/workshops/"] > p{margin:.25rem 0}
+form[action^="/api/workshops/"] > .cf-turnstile{
+  justify-self:center;
+  max-width:100%;
+}
+
+/* Center the preparation section while keeping checklist text easy to scan. */
+main:has(> form[action^="/api/workshops/"]) > :is(h2,details){
+  text-align:center;
+}
+main:has(> form[action^="/api/workshops/"]) > h2{
+  margin:1.5rem 0 .5rem;
+}
+main:has(> form[action^="/api/workshops/"]) > ul{
+  width:fit-content;
+  max-width:100%;
+  margin:.5rem auto .75rem;
+  padding-inline-start:1.25rem;
+  text-align:start;
+}
+main:has(> form[action^="/api/workshops/"]) > details > p{
+  margin:.5rem auto 0;
+}
