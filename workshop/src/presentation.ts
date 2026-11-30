@@ -1,5 +1,5 @@
-import { schedule } from './model.ts'
-import type { Env, Job, Workshop } from './model.ts'
+import { adminNotificationRecipient, schedule } from './model.ts'
+import type { AdminNotificationJob, Env, Job, Workshop } from './model.ts'
 
 export const html = (input: unknown) => String(input ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]!)
@@ -65,6 +65,24 @@ export function message(env: Env, w: Workshop, job: Job, optOut: string, time: n
   return { from:env.EMAIL_FROM, reply_to:env.EMAIL_REPLY_TO, to:[job.email_original], subject:subjectLine, text,
     html:`<div style="font:16px system-ui;color:#171816;background:#f8f6f0;padding:20px"><img src="${html(env.APP_ORIGIN)}/bob-wordmark.png" width="260" alt="B.O.B. Building on a Budget"><p><strong>B.O.B. | Building on a Budget</strong></p><h1 style="font-size:22px">${html(subjectLine)}</h1>${markup}<p>Build It. Own It. Control It.<br>by Self-Defi</p></div>`,
     attachments:encoded ? [{filename:'workshop.ics',content:encoded}] : undefined }
+}
+export function adminNotification(env: Env, job: AdminNotificationJob) {
+  const subject = 'B.O.B. — New Workshop Registration'
+  const dashboard = env.APP_ORIGIN+'/admin'
+  const date = new Intl.DateTimeFormat('en-US', { timeZone:'America/Phoenix', dateStyle:'long', timeStyle:'short' })
+    .format(job.created_at * 1000)+' MST'
+  const details = [
+    ['Participant name',job.full_name],
+    ['Participant email',job.email_original],
+    ['Registered',date],
+    ['Workshop',job.workshop_title],
+    ['Total active registrations',job.active_registrations],
+    ['Remaining available seats',job.remaining_seats]
+  ] as const
+  const text = [subject,...details.map(([label,value])=>label+': '+value),'Administrator dashboard: '+dashboard].join('\n')
+  const markup = details.map(([label,value])=>'<dt><strong>'+html(label)+'</strong></dt><dd>'+html(value)+'</dd>').join('')
+  return {from:env.EMAIL_FROM,reply_to:env.EMAIL_REPLY_TO,to:[adminNotificationRecipient],subject,text,
+    html:'<h1>'+html(subject)+'</h1><dl>'+markup+'</dl><p><a href="'+html(dashboard)+'">Administrator dashboard</a></p>'}
 }
 export function csv(value: unknown) {
   const cell = String(value ?? '')
