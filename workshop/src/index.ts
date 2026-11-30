@@ -8,7 +8,7 @@ import { manage } from './admin.ts'
 const draftSlug = 'agentic-income-lesson-1'
 const generic = () => page('Registration request received','<p>If a seat was available and your registration was accepted, check your inbox for workshop details.</p>')
 const closed = (w: Workshop) => page(w.title,'<p>'+ (w.status==='cancelled'?'This workshop has been cancelled.':'Registration is closed.') +'</p><p>'+html(w.status==='draft' ? 'Date and time to be announced' : schedule(w))+' · 50 minutes · Google Meet</p>')
-const open = (w: Workshop, env: Env, time: number) => w.status==='published' && w.approved_at!==null && !w.automation_paused && (env.APP_ENV==='production' || w.slug!==draftSlug) &&
+const open = (w: Workshop, env: Env, time: number) => w.status==='published' && w.approved_at!==null && !w.automation_paused && !w.registration_paused && (env.APP_ENV==='production' || w.slug!==draftSlug) &&
   w.start_utc!==null && w.start_utc>time && meet(w.meet_url) && ready(env)
 const missing = () => page('Page unavailable','<p>Return to the workshop page for current information.</p>',{},404)
 const allowedAssets = new Set(['/style.css','/unsubscribe.js','/admin.js','/bob-wordmark.webp','/bob-wordmark.png'])
@@ -109,7 +109,7 @@ async function receipt(request: Request, env: Env, time: number, route: string) 
   const token = cookie(request,'__Host-bob-receipt')
   if (!token || !/^[\w-]{43}$/.test(token)) return missing()
   const w = await env.DB.prepare(`SELECT w.* FROM workshops w JOIN registrations r ON r.workshop_id=w.id
-    WHERE r.receipt_hash=? AND r.receipt_expires_at>?`).bind(await hash(token),time).first<Workshop>()
+    WHERE r.receipt_hash=? AND r.receipt_expires_at>? AND r.removed_at IS NULL`).bind(await hash(token),time).first<Workshop>()
   if (!w || w.status==='draft') return missing()
   if (route==='/calendar.ics') {
     const ics = calendar(w,time)

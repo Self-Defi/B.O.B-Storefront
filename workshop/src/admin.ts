@@ -1,18 +1,19 @@
-import { meet, ready, schedule, startTime, title, uuid } from './model.ts'
+import { meet, ready, startTime, title, uuid } from './model.ts'
 import type { Env, Workshop } from './model.ts'
 import { body, cookie, mac, sameOrigin, secretBytes, verifyMac } from './security.ts'
 import { csv, html, page } from './presentation.ts'
+import { dashboard, internalEmails } from './dashboard.ts'
 import { organizerConference } from './google.ts'
 
 const json = (x: unknown, status = 200) => Response.json(x,{status})
-const form = (csrf: string, w: Workshop) => `<form method="post" action="/api/admin/workshops/${html(w.id)}/actions"><input type="hidden" name="version" value="${w.version}"><input type="hidden" name="csrf" value="${html(csrf)}"><label for="action-${html(w.id)}">Action</label><select id="action-${html(w.id)}" name="action"><option value="publish">Publish</option><option value="pause">Pause</option><option value="resume">Resume</option><option value="held">Mark held</option><option value="reschedule">Reschedule</option><option value="cancel">Cancel</option><option value="conference">Create or check private Meet</option></select><label>New start with offset for reschedule <input name="start" placeholder="2027-01-15T09:00-07:00"></label><label>IANA timezone <input name="timezone" value="${html(w.timezone)}"></label><label>Meet URL for reschedule <input type="url" name="meet_url"></label><label><input type="checkbox" name="confirm" value="yes" required> I confirm this action and have approval for any publish or schedule change.</label>${w.organizer_event_id ? '<label><input type="checkbox" name="calendar_reconciled" value="yes"> I reconciled the private Google Calendar event for this cancellation or reschedule.</label>' : ''}<button>Apply action</button></form>`
 const createForm = `<form method="post" data-method="POST" action="/api/admin/workshops"><label>Draft slug <input name="slug" pattern="[a-z0-9-]{3,80}" required></label><label>Title <input name="title" maxlength="200" value="${html(title)}" required></label><button>Create draft</button><p role="status"></p></form>`
 const editForm = (w: Workshop) => `<form method="post" data-method="PATCH" action="/api/admin/workshops/${html(w.id)}"><input type="hidden" name="version" value="${w.version}"><label>Capacity <input name="capacity" type="number" min="1" max="100" value="${w.capacity}" required></label><label>Reminder tolerance in seconds <input name="reminder_drift_seconds" type="number" min="60" max="1800" value="${w.reminder_drift_seconds}" required></label>${w.organizer_event_id?'':`<label>Start with UTC offset <input name="start" placeholder="YYYY-MM-DDThh:mm±hh:mm"></label><label>IANA timezone <input name="timezone" value="${html(w.timezone)}"></label><label>Host-supplied Meet URL <input type="url" name="meet_url" value="${html(w.meet_url)}"></label>`}<button>Save draft</button><p role="status"></p></form>`
-const publicFields = 'id,slug,title,status,timezone,start_utc,end_utc,meet_url,capacity,reminder_drift_seconds,schedule_revision,automation_paused,approved_at,version,organizer_calendar_id,organizer_event_id,conference_request_id'
+const publicFields = 'id,slug,title,status,timezone,start_utc,end_utc,meet_url,capacity,reminder_drift_seconds,schedule_revision,automation_paused,registration_paused,approved_at,version,organizer_calendar_id,organizer_event_id,conference_request_id'
 const participants = `SELECT r.id,r.full_name,r.email_original,r.created_at,r.opt_out_at,r.consent_at,r.consent_version,
-  j.kind,j.state,j.revision,j.attempts,j.next_attempt_at,j.last_error_code,j.provider_id,j.accepted_at,j.delivered_at
+  j.kind,j.state,j.revision,j.attempts,j.next_attempt_at,j.last_error_code,j.provider_id,j.accepted_at,j.delivered_at,a.state AS admin_notification_status
   FROM registrations r LEFT JOIN email_jobs j ON r.id=j.registration_id
-  WHERE r.workshop_id=? ORDER BY r.created_at,r.id,j.revision,j.due_at LIMIT ? OFFSET ?`
+  LEFT JOIN admin_email_jobs a ON a.registration_id=r.id
+  WHERE r.workshop_id=? AND r.removed_at IS NULL ORDER BY r.created_at,r.id,j.revision,j.due_at LIMIT ? OFFSET ?`
 
 export async function manage(request: Request, env: Env, actor: string, time: number) {
   const url = new URL(request.url)
@@ -23,12 +24,8 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
   const csrf = await mac(csrfSecret,csrfValue)
   if (url.pathname === '/admin' && request.method === 'GET') {
     const listing = await db.prepare('SELECT '+publicFields+' FROM workshops ORDER BY created_at DESC LIMIT 50').all<Workshop>()
-    const delivery = await db.prepare(`SELECT workshop_id,state,count(*) AS total FROM admin_email_jobs
-      WHERE workshop_id IN (SELECT id FROM workshops ORDER BY created_at DESC LIMIT 50)
-      GROUP BY workshop_id,state`).all<{workshop_id:string;state:string;total:number}>()
-    const notificationSummary = (id: string) => delivery.results.filter(row=>row.workshop_id===id)
-      .map(({state,total})=>total+' '+state.replaceAll('_',' ')).join(' · ') || 'None yet'
-    return page('Workshop administration',`<input type="hidden" id="admin-csrf" value="${html(csrf)}"><section><h2>Create a draft</h2>${createForm}</section><script src="/admin.js" defer></script>`+listing.results.map(w=>`<section><h2>${html(w.title)}</h2><p>${html(w.status)} · ${w.automation_paused ? 'paused' : 'automation enabled'}</p><p>${html(schedule(w))}</p><p>Administrator notifications: ${html(notificationSummary(w.id))}</p>${w.meet_url ? '<p>Meet: '+html(w.meet_url)+'</p>' : ''}${w.status==='draft' ? editForm(w) : ''}<p><a href="/api/admin/workshops/${html(w.id)}">Participant and delivery status</a> · <a href="/api/admin/workshops/${html(w.id)}/export.csv">Export CSV</a></p>${form(csrf,w)}</section>`).join(''), {
+    return page('Workshop administration',await dashboard(env,listing.results,url.searchParams.get('workshop'),csrf,time,createForm,editForm), {
+      'Referrer-Policy':'same-origin',
       'Set-Cookie':'__Host-bob-csrf='+csrf+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600',
       'X-CSRF-Token':csrf
     })
@@ -45,7 +42,7 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
     const offset = Math.max(0,Math.min(100000,Number(url.searchParams.get('offset'))||0))
     const rows = await db.prepare(participants).bind(id,suffix?10000:200,suffix?0:Math.floor(offset)).all<Record<string,unknown>>()
     if (!suffix) {
-      const count = await db.prepare('SELECT count(*) AS count FROM registrations WHERE workshop_id=?').bind(w.id).first<{count:number}>()
+      const count = await db.prepare('SELECT count(*) AS count FROM registrations WHERE workshop_id=? AND removed_at IS NULL').bind(w.id).first<{count:number}>()
       const notifications = await db.prepare(`SELECT registration_id,state,attempts,next_attempt_at,last_error_code,provider_id,accepted_at,delivered_at
         FROM admin_email_jobs WHERE workshop_id=? ORDER BY due_at DESC,id LIMIT 100`).bind(w.id).all()
       return json({workshop:w, registration_count:count?.count??0, rows:rows.results,
@@ -53,7 +50,7 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
     }
     if (suffix === '/export.csv') {
       await audit('export',w.id,w.schedule_revision).run()
-      const fields = ['id','full_name','email_original','created_at','opt_out_at','consent_at','consent_version','kind','state','revision','attempts','next_attempt_at','last_error_code','provider_id','accepted_at','delivered_at']
+      const fields = ['id','full_name','email_original','created_at','opt_out_at','consent_at','consent_version','kind','state','revision','attempts','next_attempt_at','last_error_code','provider_id','accepted_at','delivered_at','admin_notification_status']
       return new Response([fields.join(','),...rows.results.map(row=>fields.map(key=>csv(row[key])).join(','))].join('\r\n'),{
         headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="workshop.csv"'}
       })
@@ -84,6 +81,7 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
   }
   if (!w) return json({error:'not_found'},404)
   if (String(input.version) !== String(w.version)) return json({error:'version_conflict'},409)
+  let extraGuard = ''
   let action: string
   let sql: string
   let args: Array<string|number|null>
@@ -114,6 +112,48 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
         sql = 'automation_paused=?'
         args = [action==='pause'?1:0]
         break
+      case 'pause_registration':
+      case 'resume_registration':
+        if (w.status!=='published') return json({error:'not_published'},409)
+        sql = 'registration_paused=?'
+        args = [action==='pause_registration'?1:0]
+        break
+      case 'capacity': {
+        const raw = input.capacity
+        const cap = typeof raw === 'number' || (typeof raw === 'string' && /^\d{1,3}$/.test(raw)) ? Number(raw) : 0
+        if (w.status!=='published' || !Number.isInteger(cap) || cap<1 || cap>100) return json({error:'invalid_capacity'},400)
+        sql = 'capacity=?'
+        args = [cap]
+        extraGuard = ' AND (SELECT count(*) FROM registrations WHERE workshop_id=workshops.id AND removed_at IS NULL)<='+cap
+        break
+      }
+      case 'meeting':
+        if (!meet(input.meet_url) || !['draft','published'].includes(w.status)) return json({error:'invalid_meeting'},400)
+        if (input.meet_url===w.meet_url) return json({id:w.id,version:w.version,revision})
+        if (w.organizer_event_id && input.calendar_reconciled !== true && input.calendar_reconciled !== 'yes') return json({error:'private_calendar_confirmation_required'},409)
+        if (w.status==='published' && (!w.start_utc || w.start_utc<=time)) return json({error:'invalid_schedule'},409)
+        if (w.status==='published') revision++
+        sql = 'meet_url=?,schedule_revision=?'
+        args = [input.meet_url,revision]
+        break
+      case 'remove_test': {
+        const id = input.registration_id
+        if (typeof id !== 'string' || !/^[a-z0-9-]{1,100}$/.test(id)) return json({error:'invalid_registration'},400)
+        const eligible = internalEmails(env)
+        if (!eligible.length) return json({error:'internal_test_only'},403)
+        const [removed] = await db.batch([
+          db.prepare(`UPDATE registrations SET removed_at=? WHERE id=? AND workshop_id=? AND removed_at IS NULL
+            AND (lower(full_name)='synthetic' OR lower(full_name) LIKE 'synthetic %')
+            AND email_key IN (${eligible.map(()=>'?').join(',')})
+            AND EXISTS(SELECT 1 FROM workshops WHERE id=? AND version=?)
+            AND NOT EXISTS(SELECT 1 FROM email_jobs WHERE registration_id=registrations.id AND state='leased')
+            AND NOT EXISTS(SELECT 1 FROM admin_email_jobs WHERE registration_id=registrations.id AND state='leased')`)
+            .bind(time,id,w.id,...eligible,w.id,w.version),
+          audit('remove_test',w.id,revision,true)
+        ])
+        return removed.meta.changes ? (browser ? new Response(null,{status:303,headers:{Location:'/admin?workshop='+encodeURIComponent(w.id)}}) :
+          json({removed:true})) : json({error:'internal_test_only_or_busy'},409)
+      }
       case 'held':
         if (w.status!=='published' || !w.end_utc || w.end_utc>time) return json({error:'workshop_not_ended'},409)
         sql = "status='held'"
@@ -127,7 +167,7 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
         break
       case 'reschedule':
         if (w.organizer_event_id && input.calendar_reconciled !== true && input.calendar_reconciled !== 'yes') return json({error:'private_calendar_confirmation_required'},409)
-        if (w.status!=='published' || start===null || start<=time || !meet(link) || (w.organizer_event_id && !meet(input.meet_url)))
+        if (w.status!=='published' || start===null || start<=time || !meet(link))
           return json({error:'invalid_schedule'},409)
         sql = 'start_utc=?,end_utc=?,timezone=?,meet_url=?,schedule_revision=?'
         args = [start,start+3000,String(input.timezone),link,++revision]
@@ -154,10 +194,10 @@ export async function manage(request: Request, env: Env, actor: string, time: nu
     }
   } else return json({error:'invalid_transition'},409)
   const [result] = await db.batch([
-    db.prepare('UPDATE workshops SET '+sql+',updated_at=?,version=version+1 WHERE id=? AND version=?').bind(...args,time,w.id,w.version),
+    db.prepare('UPDATE workshops SET '+sql+',updated_at=?,version=version+1 WHERE id=? AND version=?'+extraGuard).bind(...args,time,w.id,w.version),
     audit(action,w.id,revision,true)
   ])
-  if (!result.meta.changes) return json({error:'version_conflict'},409)
-  if (browser) return new Response(null,{status:303,headers:{Location:'/admin'}})
+  if (!result.meta.changes) return json({error:extraGuard?'capacity_below_registrations_or_changed':'version_conflict'},409)
+  if (browser) return new Response(null,{status:303,headers:{Location:'/admin?workshop='+encodeURIComponent(w.id)}})
   return json({id:w.id,version:w.version+1,revision})
 }

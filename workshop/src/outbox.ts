@@ -6,11 +6,11 @@ import { adminNotification, message } from './presentation.ts'
 const valid = `j.revision=w.schedule_revision AND w.automation_paused=0 AND w.approved_at IS NOT NULL
 AND ((w.status='published' AND w.start_utc>? AND j.kind IN ('confirmation','reminder24','reminder1','reschedule'))
   OR (w.status='cancelled' AND j.kind='cancellation') OR (w.status='held' AND j.kind='followup'))
-AND r.opt_out_at IS NULL AND NOT EXISTS (SELECT 1 FROM suppressions WHERE email_hmac=r.email_hmac)`
+AND r.removed_at IS NULL AND r.opt_out_at IS NULL AND NOT EXISTS (SELECT 1 FROM suppressions WHERE email_hmac=r.email_hmac)`
 const joinJobs = (table: string) =>
   `FROM ${table} j JOIN registrations r ON r.id=j.registration_id JOIN workshops w ON w.id=j.workshop_id`
 const joined = joinJobs('email_jobs')
-const adminEligibility = "w.automation_paused=0 AND ?<j.expires_at"
+const adminEligibility = "w.automation_paused=0 AND r.removed_at IS NULL AND ?<j.expires_at"
 const pending = `(j.state='queued' OR (j.state='leased' AND j.lease_expires_at<=?)) AND j.next_attempt_at<=? AND j.due_at<=? AND j.expires_at>?`
 
 export async function confirmationRun(env: Env, time: number, registration: string) {

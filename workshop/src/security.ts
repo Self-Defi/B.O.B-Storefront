@@ -57,7 +57,7 @@ export async function admin(request: Request, env: Env) {
       (claims.iat !== undefined && (!Number.isInteger(claims.iat) || claims.iat > time + 30)) ||
       (claims.nbf !== undefined && (!Number.isInteger(claims.nbf) || claims.nbf > time)) ||
       typeof claims.email !== 'string' || !emailList(env.ADMIN_EMAILS).includes(normalizeEmail(claims.email))) return deny('claims_rejected')
-    const response = await fetch(issuer.origin+'/cdn-cgi/access/certs', {redirect:'error', signal:AbortSignal.timeout(5000)})
+    const response = await fetch(issuer.origin+'/cdn-cgi/access/certs', {redirect:'manual', signal:AbortSignal.timeout(5000)})
     if (!response.ok) return deny('certificate_http_error')
     const certificates = await response.json<{keys: Array<JsonWebKey & {kid: string}>}>()
     const jwk = certificates.keys.find(k => k.kid === header.kid && k.kty === 'RSA')
