@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Technical case studies from John E. Johnson and B.O.B. covering business operations, agent integration, customer lifecycle automation and warehouse inventory.">
+  <title>Technical Case Studies | B.O.B.</title>
+  <link rel="canonical" href="https://self-defi.github.io/B.O.B-Storefront/portfolio/case-studies/">
+  <link rel="icon" href="../assets/bob-wordmark.webp" type="image/webp">
+  <link rel="stylesheet" href="cases.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to case studies</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="wordmark" href="../" aria-label="B.O.B. portfolio home"><img src="../assets/bob-wordmark.webp" width="720" height="281" alt="B.O.B. Building on a Budget"></a>
+      <nav aria-label="Portfolio">
+        <a href="../">Portfolio</a>
+        <a href="../#services">Agentic Services</a>
+        <a href="../#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="shell" tabindex="-1">
+    <div class="intro">
+      <div class="kicker">John E. Johnson, CBP | CEP</div>
+      <h1>Technical case studies</h1>
+      <p>See what each system does, how its services connect, and what the implementation and release records establish.</p>
+    </div>
+    <nav class="case-nav" aria-label="Jump to a case study">
+      <a href="#azhomeinstalls">AZHomeInstalls</a>
+      <a href="#workshop">Workshop registration</a>
+      <a href="#onboarding">Member onboarding</a>
+      <a href="#oas">Outbound automation</a>
+      <a href="#warehouse">Warehouse inventory</a>
+      <a href="#jackie">Voice receptionist</a>
+      <a href="#command-center">Command Center</a>
+    </nav>
+
+    <article class="case" id="azhomeinstalls" aria-labelledby="ahi-title">
+      <header class="case-heading">
+        <div class="kicker"><span class="status">Production</span> Business process automation</div>
+        <h2 id="ahi-title">AZHomeInstalls</h2>
+        <p>A residential installation business with a public estimate workflow, a protected CRM and tools for scheduling and payment.</p>
+      </header>
+      <div class="case-columns">
+        <section>
+          <h3>Problem and requirements</h3>
+          <p>A home services business needed to capture job details and photos, price work, track estimates and schedule approved jobs. Customers needed a public entry point, while staff needed controlled access to lead records.</p>
+          <h3>Implementation and integration</h3>
+          <p>As founder and systems operator, John launched the site, built the lead workflow, and configured business email, scheduling rules and a hosted Stripe Payment Link. The Cloudflare Worker validates estimate submissions, records leads in D1 and sends intake notifications. The CRM tracks lead and estimate status. Google Calendar OAuth supports availability checks, with a manual fallback.</p>
+        </section>
+        <section class="proof">
+          <h3>Testing and outcomes</h3>
+          <p>The public estimate page responded during review. Signed-out admin requests reached an access gate. The founder’s launch records document about 15 days from the September 28 concept to the first paid installation on October 13, 2026. The job was paid in cash. The launch history records Stripe payment readiness separately.</p>
+          <h3>Commercial applicability</h3>
+          <p>A practical starting point for field service teams that need photo-based intake, staff review and a clear path from estimate to scheduled work.</p>
+        </section>
+      </div>
+      <p class="stack"><strong>Stack</strong> HTML, CSS, JavaScript, Cloudflare Workers and D1, Cloudflare Access, Cloudflare Email Service, Google Calendar, Stripe Payment Links</p>
+      <figure class="diagram">
+        <figcaption>Estimate and scheduling workflow</figcaption>
+        <ol class="flow">
+          <li>Customer estimate form</li>
+          <li>Worker intake and notifications</li>
+          <li>D1 lead record</li>
+          <li>Access-protected CRM and scheduling</li>
+        </ol>
+        <p>Staff can check Google Calendar availability or schedule manually. The hosted Stripe link is a separate payment option.</p>
+      </figure>
+      <div class="captures">
+        <figure>
+          <img src="assets/ahi.webp" width="1100" height="820" alt="Public AZHomeInstalls estimate form with empty fields for customer contact and project information" loading="lazy" decoding="async">
+          <figcaption>Public estimate intake, captured December 7, 2026.</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/ahi-login.webp" width="730" height="530" alt="AZHomeInstalls lead management sign-in screen showing an empty email field and login code button" loading="lazy" decoding="async">
+          <figcaption>Historical CRM access screen from the B.O.B. launch collection.</figcaption>
+        </figure>
+      </div>
+      <ul class="links" aria-label="AZHomeInstalls evidence">
+        <li><a href="https://azhomeinstalls.com/estimate/">Public estimate form</a></li>
+        <li><a href="https://github.com/Self-Defi/AZHomeInstalls">Public repository</a></li>
+        <li><a href="https://self-defi.github.io/B.O.B-Storefront/collections/001/lesson-01.html">Documented launch timeline</a></li>
+      </ul>
+    </article>
+
+    <article class="case" id="workshop" aria-labelledby="workshop-title">
+      <header class="case-heading">
+        <div class="kicker"><span class="status">Production</span> Customer lifecycle automation</div>
+        <h2 id="workshop-title">B.O.B. workshop registration</h2>
+        <p>A registration and communication workflow for the December 6, 2026 Agentic Income workshop.</p>
+      </header>
+      <div class="case-columns">
+        <section>
+          <h3>Problem and requirements</h3>
+          <p>Run a seat-limited workshop with duplicate prevention, private receipts, reminders, calendar access and an operator view of registrations and delivery state.</p>
+          <h3>Implementation and integration</h3>
+          <p>B.O.B. uses a Cloudflare Worker for public registration. The Worker validates Turnstile, and D1 enforces seat and duplicate rules. A scheduled outbox sends confirmations, reminders and follow-ups through Resend. Signed delivery events update message state. Participants receive calendar files, while operators manage workshops through an Access-protected dashboard. Optional Google Calendar and Meet integration supports the organizer’s private event.</p>
+        </section>
+        <section class="proof">
+          <h3>Testing and outcomes</h3>
+          <p>Automated checks use SQLite constraints, a simulated D1 interface and mocked provider responses. The public event page was available after close. Production records show 48 unique active registrations before the event, with 47 confirmations delivered and one bounced. These are registration and delivery records. Attendance was unmeasured in this review.</p>
+          <h3>Commercial applicability</h3>
+          <p>The same registration, reminder and reporting pattern fits workshops, demos and training sessions with a defined capacity.</p>
+        </section>
+      </div>
+      <p class="stack"><strong>Stack</strong> TypeScript, Cloudflare Workers, D1, Turnstile and Access, Resend, ICS, Google Calendar and Meet</p>
+      <figure class="diagram">
+        <figcaption>Registration and delivery workflow</figcaption>
+        <ol class="flow">
+          <li>Registration and Turnstile</li>
+          <li>Worker and D1 seat rules</li>
+          <li>Scheduled outbox</li>
+          <li>Resend and delivery events</li>
+        </ol>
+        <p>The Worker provides a private receipt and calendar file. Operators use a separate Access-protected route.</p>
+      </figure>
+      <div class="captures single">
+        <figure>
+          <img src="assets/workshop.webp" width="1120" height="600" alt="Agentic Income workshop page showing closed registration and the December 6 schedule" loading="lazy" decoding="async">
+          <figcaption>Public event page after registration closed, captured December 7, 2026.</figcaption>
+        </figure>
+      </div>
+      <ul class="links" aria-label="Workshop registration evidence">
+        <li><a href="https://workshops.self-defi.com/workshop/agentic-income-lesson-1">Public workshop page</a></li>
+        <li><a href="https://github.com/Self-Defi/B.O.B-Storefront/tree/main/workshop">Public Worker source and runbook</a></li>
+        <li><a href="https://github.com/Self-Defi/B.O.B-Storefront/actions/runs/46349521289">Workshop checks</a></li>
+      </ul>
+    </article>
+
+    <article class="case" id="onboarding" aria-labelledby="onboarding-title">
+      <header class="case-heading">
+        <div class="kicker"><span class="status">Production</span> Identity and workflow integration</div>
+        <h2 id="onboarding-title">B.O.B. member onboarding</h2>
+        <p>GitHub sign-in and resumable member setup for Sandbox Access and orientation to the Build Team.</p>
+      </header>
+      <div class="case-columns">
+        <section>
+          <h3>Problem and requirements</h3>
+          <p>Guide members through a consistent onboarding sequence, verify their email, save their progress and give authorized operators a private reporting view.</p>
+          <h3>Implementation and integration</h3>
+          <p>The B.O.B. application checks Turnstile before GitHub OAuth. It uses a verified primary email to associate the member with an eight-stage journey in D1. Resend delivers queued transactional mail. Cloudflare Access protects administration, and members can resume, edit, export or delete their profile.</p>
+        </section>
+        <section class="proof">
+          <h3>Testing and outcomes</h3>
+          <p>Production acceptance included completion of all eight stages in iPhone Safari, authorized admin access on desktop and a welcome email confirmed in the test inbox. Staging checks and browser regressions covered mobile and desktop. Eight application tests passed in the release workflow.</p>
+          <h3>Commercial applicability</h3>
+          <p>Suitable for membership and partner programs that need verified identity, guided onboarding and staff oversight.</p>
+        </section>
+      </div>
+      <p class="stack"><strong>Stack</strong> JavaScript, GitHub OAuth, Cloudflare Workers, D1, Turnstile and Access, Resend</p>
+      <figure class="diagram">
+        <figcaption>Member identity and progress</figcaption>
+        <ol class="flow">
+          <li>Member and Turnstile check</li>
+          <li>GitHub OAuth and verified email</li>
+          <li>Worker session and D1 progress</li>
+          <li>Transactional outbox and Resend</li>
+        </ol>
+        <p>Operators reach the private dashboard through a separate Cloudflare Access gate.</p>
+      </figure>
+      <div class="captures single">
+        <figure>
+          <img src="assets/onboarding.webp" width="1120" height="800" alt="B.O.B. member onboarding landing page with a Cloudflare verification widget and Continue with GitHub button" loading="lazy" decoding="async">
+          <figcaption>Signed-out public onboarding screen, captured December 7, 2026.</figcaption>
+        </figure>
+      </div>
+      <ul class="links" aria-label="Member onboarding evidence">
+        <li><a href="https://onboarding.self-defi.com/">Public onboarding entry</a></li>
+        <li><a href="https://github.com/Self-Defi/BOB-Sandbox">B.O.B. Sandbox</a></li>
+      </ul>
+    </article>
+
+    <article class="case" id="oas" aria-labelledby="oas-title">
+      <header class="case-heading">
+        <div class="kicker"><span class="status">Pilot</span> Sales and revenue operations</div>
+        <h2 id="oas-title">Outbound Automation System</h2>
+        <p>Review, approve and follow up with public business contacts using a controlled queue.</p>
+      </header>
+      <div class="case-columns">
+        <section>
+          <h3>Problem and requirements</h3>
+          <p>AZHomeInstalls needed to track which Arizona businesses fit its services, verify public contact sources, control message volume and stop promotions when someone replies or opts out.</p>
+          <h3>Implementation and integration</h3>
+          <p>John built the outbound workflow and documented its rollout. An operator supplies candidate contacts by geography and business segment. The Worker checks public source evidence and enrollment eligibility, stores review and queue state in D1, and sends approved messages through Gmail. Follow-up and reporting logic accounts for replies, opt-outs, suppressions and uncertain sends. The CRM can link a prospect to a lead.</p>
+        </section>
+        <section class="proof">
+          <h3>Testing and outcomes</h3>
+          <p>The October 2026 pilot documented a controlled Gmail send, reply and opt-out test. Production records include replies and suppression activity. The reviewed source passed 49 local checks with mocked providers. One inventory replenishment test failed when the scan limit yielded fewer eligible records than expected. Prospect discovery remains separate from validating supplied records.</p>
+          <h3>Commercial applicability</h3>
+          <p>Applicable to a small outreach team that needs review, provenance, conservative sending limits and operational reporting.</p>
+        </section>
+      </div>
+      <p class="stack"><strong>Stack</strong> JavaScript, Cloudflare Workers and D1, Gmail API, scheduled tasks, CRM reporting</p>
+      <figure class="diagram">
+        <figcaption>Outreach approval and dispatch</figcaption>
+        <ol class="flow">
+          <li>Operator-supplied business contacts</li>
+          <li>Public-source validation and review</li>
+          <li>D1 approval and message queue</li>
+          <li>Gmail dispatch and reply checks</li>
+        </ol>
+        <p>Replies and opt-outs feed suppression logic. Staff review queue status before resolving an uncertain send.</p>
+      </figure>
+      <div class="captures single">
+        <figure>
+          <img src="assets/oas.webp" width="1100" height="972" alt="Unfilled AHI Outbound contact form with business segment, city, public evidence and fit reason fields" loading="lazy" decoding="async">
+          <figcaption>Contact review form rendered from the public OAS source. No business contact records are displayed.</figcaption>
+        </figure>
+      </div>
+      <ul class="links" aria-label="Outbound Automation System evidence">
+        <li><a href="https://github.com/Self-Defi/AZHomeInstalls/blob/main/cloudflare/OUTBOUND.md">Pilot record</a></li>
+        <li><a href="https://github.com/Self-Defi/AZHomeInstalls">Public repository</a></li>
+        <li><a href="https://github.com/Self-Defi/AZHomeInstalls/blob/main/cloudflare/OAS-RELIABILITY.md">Reliability runbook</a></li>
+      </ul>
+    </article>
+
+    <article class="case" id="warehouse" aria-labelledby="warehouse-title">
+      <header class="case-heading">
+        <div class="kicker"><span class="status prototype">Functional Prototype</span> Operational intelligence</div>
+        <h2 id="warehouse-title">QR warehouse inventory</h2>
+        <p>A rack lookup and inventory intake prototype for warehouse and procurement teams.</p>
+      </header>
+      <div class="case-columns">
+        <section>
+          <h3>Problem and requirements</h3>
+          <p>Make it possible to find received items by rack and shelf, confirm quantities and status, and open item details from a location lookup.</p>
+          <h3>Implementation and integration</h3>
+          <p>The Self-Defi browser demo implements structured rack locations, QR-linked lookup, a searchable intake log and record detail views. The public demo stores sample changes locally in the browser. A separate implementation connects the inventory interface to Supabase for synchronized inventory and item photo storage.</p>
+        </section>
+        <section class="proof">
+          <h3>Testing and outcomes</h3>
+          <p>Desktop and mobile Chromium checks confirmed that a rack link filters sample inventory, item details open, and a status edit survives reload in browser storage. Camera scanning, live inventory integration and warehouse adoption remain unverified.</p>
+          <h3>Commercial applicability</h3>
+          <p>Useful for evaluating intake, location and stock visibility requirements before a small warehouse deploys a shared system.</p>
+        </section>
+      </div>
+      <p class="stack"><strong>Stack</strong> HTML, CSS, JavaScript, browser storage, QR URL lookup, Supabase Postgres and Storage in the separate implementation</p>
+      <figure class="diagram">
+        <figcaption>Public demo workflow</figcaption>
+        <ol class="flow">
+          <li>QR link or manual search</li>
+          <li>Rack and shelf filter</li>
+          <li>Matching inventory records</li>
+          <li>Item quantity, location and status</li>
+        </ol>
+        <p>The public demo uses browser storage and sample records. The Supabase-backed implementation is maintained separately.</p>
+      </figure>
+      <div class="captures single">
+        <figure>
+          <img src="assets/warehouse.webp" width="1152" height="800" alt="Warehouse Inventory System demo showing rack 104 and a sample item assigned to shelf 03B" loading="lazy" decoding="async">
+          <figcaption>Public warehouse preview with sample inventory, captured December 7, 2026.</figcaption>
+        </figure>
+      </div>
+      <ul class="links" aria-label="Warehouse inventory evidence">
+        <li><a href="https://self-defi.github.io/warehouse-inventory-system/">Open the public demo</a></li>
+        <li><a href="https://github.com/Self-Defi/warehouse-inventory-system">Demo source</a></li>
+        <li><a href="https://github.com/Self-Defi/Warehouse-Management-System">Supabase implementation</a></li>
+      </ul>
+    </article>
+
+    <article class="case" id="jackie" aria-labelledby="jackie-title">
+      <header class="case-heading">
+        <div class="kicker"><span class="status prototype">In Development</span> Conversational AI</div>
+        <h2 id="jackie-title">Jackie AI Receptionist</h2>
+        <p>A voice integration in development for Bloodline Hauling, LLC.</p>
+      </header>
+      <div class="case-columns">
+        <section>
+          <h3>Problem and requirements</h3>
+          <p>Help a hauling business capture callback requests while keeping its existing phone number. The intake design covers service address, material, access constraints, volume and preferred pickup window.</p>
+          <h3>Implementation and integration</h3>
+          <p>John is adapting the AGPL-3.0 AIReceptionist project to the business call flow. The fork uses a Python worker, LiveKit agent dispatch and OpenAI Realtime speech-to-speech. Telnyx SIP routing is planned. The implementation review defines live voice, intake, reliability and privacy acceptance checks for the next deployment stage.</p>
+        </section>
+        <section class="proof">
+          <h3>Testing and outcomes</h3>
+          <p>The engineering audit records that the worker registered with LiveKit Cloud and a Playground participant dispatched to the worker. A Realtime authentication error prevented audible two-way conversation. The fork includes offline tests for configuration, hours and prompt behavior. Live caller routing, a working Telnyx trunk and business outcomes remain unverified.</p>
+          <h3>Commercial applicability</h3>
+          <p>The approach fits businesses that need structured missed-call intake after authenticated voice, human fallback and consent workflows pass acceptance.</p>
+        </section>
+      </div>
+      <p class="stack"><strong>Stack</strong> Python, LiveKit Cloud and Agents, OpenAI Realtime API, YAML configuration, planned Telnyx SIP</p>
+      <figure class="diagram">
+        <figcaption>Development path and verification boundary</figcaption>
+        <ol class="flow">
+          <li>LiveKit Playground participant</li>
+          <li>LiveKit Cloud dispatch</li>
+          <li>Python receptionist worker</li>
+          <li class="pending">OpenAI Realtime audio blocked at authentication</li>
+        </ol>
+        <p>The planned Telnyx SIP path would connect the business phone workflow to LiveKit after live voice acceptance.</p>
+      </figure>
+      <ul class="links" aria-label="Jackie AI Receptionist evidence">
+        <li><a href="https://github.com/Self-Defi/Bloodline">Public integration fork</a></li>
+        <li><a href="https://github.com/Self-Defi/Bloodline/pull/1">Engineering audit and acceptance gates</a></li>
+        <li><a href="https://github.com/kirklandsig/AIReceptionist">Upstream AIReceptionist</a></li>
+      </ul>
+    </article>
+
+    <section class="case command" id="command-center" aria-labelledby="command-title">
+      <div class="kicker"><span class="status">Production</span> Infrastructure operations</div>
+      <h2 id="command-title">B.O.B. Command Center</h2>
+      <p>An internal operations dashboard for recurring infrastructure checks and audit review.</p>
+      <div class="case-columns">
+        <section>
+          <h3>Problem and requirements</h3>
+          <p>B.O.B. needed a central view of scheduled checks, audit history and incidents with operator-only access and an isolated staging environment.</p>
+          <h3>Implementation and integration</h3>
+          <p>A Cloudflare Worker schedules allowlisted HTTPS, DNS, Cloudflare, GitHub and database checks. D1 retains audit history. Cloudflare Access protects the dashboard and reports.</p>
+        </section>
+        <section class="proof">
+          <h3>Testing and outcomes</h3>
+          <p>Release records document Quick Health Check and Full System Audit runs saved in production. The updated release recorded thirteen passing automated tests, Chromium workflow checks, signed-out API access checks and owner-confirmed access on an iPhone.</p>
+          <h3>Commercial applicability</h3>
+          <p>Fits a small team that needs a consolidated record of infrastructure check results and an operator workflow for reviewing incidents.</p>
+        </section>
+      </div>
+      <p class="stack"><strong>Stack</strong> JavaScript, Cloudflare Workers, D1 and Access, scheduled tasks, infrastructure provider APIs</p>
+      <figure class="diagram">
+        <figcaption>Check execution and review</figcaption>
+        <ol class="flow">
+          <li>Scheduled or operator-run audit</li>
+          <li>Worker checks approved targets</li>
+          <li>D1 saves runs and results</li>
+          <li>Access-protected dashboard</li>
+        </ol>
+      </figure>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell">
+      <a href="../">Back to portfolio</a>
+      <span>B.O.B. — Building on a Budget · Self-Defi</span>
+    </div>
+  </footer>
+</body>
+</html>

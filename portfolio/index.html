@@ -3,132 +3,303 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151615">
-  <meta name="description" content="Jay's portfolio for B.O.B. by Self Defi Advisory, featuring workflow automation, voice AI, and software integration.">
-  <meta property="og:title" content="B.O.B. by Self Defi Advisory | Jay’s Portfolio">
-  <meta property="og:description" content="See the systems I build, adapt, and integrate for small businesses.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="John E. Johnson, CBP | CEP, founder of B.O.B. and Agentic AI Integration Specialist. Explore implementation case studies, agentic services, and professional contact options.">
+  <meta property="og:title" content="Agentic AI &amp; Systems Integration | John E. Johnson">
+  <meta property="og:description" content="Designing, building and deploying AI-powered business infrastructure.">
   <meta property="og:image" content="https://self-defi.github.io/B.O.B-Storefront/assets/social/BOB-Social-Preview-1200x630.png">
+  <meta property="og:url" content="https://self-defi.github.io/B.O.B-Storefront/portfolio/">
   <link rel="canonical" href="https://self-defi.github.io/B.O.B-Storefront/portfolio/">
+  <link rel="icon" href="assets/bob-wordmark.webp" type="image/webp">
   <link rel="stylesheet" href="portfolio.css">
-  <title>B.O.B. by Self Defi Advisory | Jay’s Portfolio</title>
+  <title>Agentic AI &amp; Systems Integration | John E. Johnson</title>
 </head>
 <body>
-  <a class="skip" href="#projects">Skip to projects</a>
-  <header class="masthead">
-    <a class="masthead-home" href="../">B.O.B. Home</a>
-    <a href="../" class="brand">
-      <img src="assets/bob-wordmark.webp" width="720" height="281" alt="B.O.B. Building on a Budget">
-      <span class="brand-byline">by Self Defi Advisory</span>
-    </a>
-    <a class="masthead-github" href="https://github.com/Self-Defi">GitHub</a>
-  </header>
-
-  <main class="layout">
-    <aside class="intro" id="about" aria-labelledby="page-title">
-      <p class="eyebrow">Jay <span></span> Phoenix, AZ</p>
-      <h1 id="page-title">Workflow automation <em>&amp; integration</em></h1>
-      <p>I help small businesses connect the software they already use. I use LLMs and open-source repositories to adapt existing tools, build what’s missing, and test the result against the way people work.</p>
-      <nav class="section-nav" aria-label="On this page">
-        <a href="#projects">Selected work</a>
-        <a href="#approach">How I work</a>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell masthead">
+      <a class="brand" href="../" aria-label="B.O.B. Building on a Budget home">
+        <img src="assets/bob-wordmark.webp" width="720" height="281" alt="">
+        <span>Self-Defi</span>
+      </a>
+      <nav class="primary-nav" aria-label="Portfolio navigation">
+        <a href="#projects">Projects</a>
+        <a href="#about">Profile</a>
+        <a href="#services">Services</a>
         <a href="#contact">Contact</a>
       </nav>
-    </aside>
-
-    <div class="content">
-      <section id="projects" aria-labelledby="projects-title">
-        <header class="section-heading">
-          <h2 id="projects-title">Selected work</h2>
-        </header>
-
-        <article class="project" id="oas">
-          <figure class="project-art oas-art" aria-label="Illustration of the OAS contact review and follow-up workflow">
-            <img src="assets/ahi-wordmark.webp" width="440" height="159" alt="AZHomeInstalls">
-            <div class="oas-mock" aria-hidden="true">
-              <div><i></i> Contact validation <span>Verified</span></div>
-              <div><i></i> Outreach review <span>Approved</span></div>
-              <div><i></i> Reply received <span>Follow-up stopped</span></div>
-            </div>
-          </figure>
-          <div class="project-copy">
-            <p class="eyebrow">Original build <span></span> AZHomeInstalls</p>
-            <h3>Outbound Automation System</h3>
-            <p>I built a workflow that verifies public business contacts, queues approved outreach through Gmail, and stops follow-ups when people reply or opt out.</p>
-            <ul class="stack" aria-label="Technologies"><li>Cloudflare Workers</li><li>D1</li><li>Gmail API</li></ul>
-            <details>
-              <summary>Implementation notes</summary>
-              <p>The workflow checks public source evidence before enrollment. I built in daily send limits, duplicate protections, and a pause for uncertain Gmail responses. The runbook documents test coverage and rollout steps. Self Defi Advisory holds the rights to the original OAS code.</p>
-            </details>
-            <div class="project-links">
-              <a href="https://github.com/Self-Defi/AZHomeInstalls/blob/main/cloudflare/OAS-RELIABILITY.md">Read the runbook</a>
-              <a href="https://github.com/Self-Defi/AZHomeInstalls">GitHub</a>
-            </div>
-          </div>
-        </article>
-
-        <article class="project" id="jackie">
-          <figure class="project-art jackie-art" aria-label="Illustration of a voice signal for Jackie">
-            <div class="voice-orbit" aria-hidden="true">
-              <div class="waveform"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            </div>
-            <figcaption>Jackie <span>Phone voice agent</span></figcaption>
-          </figure>
-          <div class="project-copy">
-            <p class="eyebrow">In progress <span></span> Bloodline Hauling, LLC</p>
-            <h3>Jackie AI Receptionist</h3>
-            <p>I’m adapting an open-source voice agent for a Colorado Springs hauling business. The goal is to integrate Jackie with its phone workflow while keeping the established business number.</p>
-            <ul class="stack" aria-label="Technologies"><li>LiveKit</li><li>OpenAI Realtime</li><li>Telnyx</li></ul>
-            <details>
-              <summary>Implementation notes</summary>
-              <p>My work focuses on adapting the agent to Bloodline’s call flow and integrating it with the planned Telnyx setup. The upstream receptionist comes from <a href="https://github.com/kirklandsig/AIReceptionist">kirklandsig/AIReceptionist</a> under AGPL-3.0.</p>
-            </details>
-            <div class="project-links">
-              <a href="https://github.com/Self-Defi/Bloodline">GitHub project</a>
-              <a href="https://github.com/kirklandsig/AIReceptionist">Upstream project</a>
-            </div>
-          </div>
-        </article>
-
-        <article class="project" id="warehouse">
-          <figure class="project-art warehouse-art" aria-label="Illustration of a warehouse rack lookup">
-            <div class="rack-mock" aria-hidden="true">
-              <div class="rack-title"><span>Rack lookup</span><b>104</b></div>
-              <div class="rack-grid">
-                <span>01A</span><span>01B</span><span>02A</span><span>02B</span><strong>03A</strong><span>03B</span>
-              </div>
-              <div class="rack-caption">Selected location <b>104-03A</b></div>
-            </div>
-          </figure>
-          <div class="project-copy">
-            <p class="eyebrow">Working demo <span></span> Warehouse operations</p>
-            <h3>QR Warehouse Inventory</h3>
-            <p>I built a warehouse prototype for inventory intake and rack lookup. Scan a rack label to see what’s stored there, then open an item record for its location, quantity, and status.</p>
-            <ul class="stack" aria-label="Technologies"><li>QR lookup</li><li>JavaScript</li><li>Supabase</li></ul>
-            <details>
-              <summary>Implementation notes</summary>
-              <p>The demo shows intake and location lookup with example data. The separate backend implementation adds live inventory synchronization and item photo storage through Supabase.</p>
-            </details>
-            <div class="project-links">
-              <a href="https://self-defi.github.io/warehouse-inventory-system/">Open the demo</a>
-              <a href="https://github.com/Self-Defi/Warehouse-Management-System">GitHub</a>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <section id="approach" class="closing" aria-labelledby="approach-title">
-        <h2 id="approach-title">How I work</h2>
-        <p>I start with one workflow and map where data gets entered, moved, or checked. Then I choose what to reuse, build the missing piece, test the handoff and its failure cases, and document it so the team can maintain it.</p>
-      </section>
-      <section id="contact" class="closing contact" aria-labelledby="contact-title">
-        <h2 id="contact-title">Let’s work together</h2>
-        <p>Available for employment or contract work in Phoenix metro and remotely.</p>
-        <div class="project-links">
-          <a href="https://github.com/Self-Defi">GitHub profile</a>
-        </div>
-      </section>
     </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="shell hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">Building on a Budget</p>
+        <h1 id="page-title">Agentic AI &amp;<br> Systems Integration</h1>
+        <p class="hero-lead">Designing, building and deploying AI-powered business infrastructure.</p>
+        <nav class="hero-actions" aria-label="Portfolio resources">
+          <a class="button button-primary" href="#projects">Explore Projects <span aria-hidden="true">↓</span></a>
+          <a class="button button-secondary" href="assets/John_Johnson_Agentic_AI_Integration_Specialist_2026.pdf">View Résumé <span aria-hidden="true">→</span></a>
+          <a class="hero-link" href="#services">Agentic Services</a>
+          <a class="hero-link" href="https://github.com/Self-Defi">GitHub <span aria-hidden="true">→</span></a>
+          <a class="hero-link" href="#contact">Contact</a>
+        </nav>
+      </div>
+      <aside class="identity" aria-label="Professional identity">
+        <p class="identity-kicker">Founder &nbsp;·&nbsp; B.O.B.</p>
+        <p class="identity-name">John E. Johnson <span>CBP | CEP</span></p>
+        <p class="identity-role">Agentic AI Integration Specialist</p>
+        <ul class="identity-focus">
+          <li>AI agent deployment</li>
+          <li>Business automation</li>
+          <li>Systems integration</li>
+          <li>Cloud infrastructure</li>
+        </ul>
+      </aside>
+    </section>
+
+    <section id="projects" class="work-section" aria-labelledby="projects-title">
+      <div class="shell section-space">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Implementation portfolio</p>
+            <h2 id="projects-title">Featured case studies</h2>
+          </div>
+          <a class="text-link" href="case-studies/">View all case studies <span aria-hidden="true">→</span></a>
+        </div>
+
+        <article id="azhomeinstalls" class="featured-project">
+          <div class="featured-copy">
+            <div class="project-meta">
+              <span>Business process automation</span>
+              <span class="status status-production">Production</span>
+            </div>
+            <h3>AZHomeInstalls</h3>
+            <p>Connected the public service website with customer intake, CRM, scheduling, pricing, and Stripe payment workflows to launch an installation business.</p>
+            <ul class="tag-list" aria-label="Selected technologies">
+              <li>Cloudflare Workers</li><li>D1</li><li>Stripe</li>
+            </ul>
+            <a class="text-link" href="case-studies/#azhomeinstalls">Read case study <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="launch-proof">
+            <p><strong>≈15 days</strong> <span>From business concept to first paid installation</span></p>
+            <figure>
+              <img src="case-studies/assets/ahi-early.webp" width="780" height="1100" alt="Early AZHomeInstalls mobile homepage with Request an Estimate and View Our Work buttons">
+              <figcaption>Early website, cropped mobile capture</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <div class="project-grid">
+          <article id="jackie" class="project-card">
+            <div class="project-meta">
+              <span>Conversational AI</span>
+              <span class="status">In Development</span>
+            </div>
+            <h3>Bloodline Hauling voice receptionist</h3>
+            <p>Adapted an open-source voice receptionist for a hauling business’s call flow and customer intake. The targeted Telnyx phone setup is a planned integration.</p>
+            <ul class="tag-list" aria-label="Selected technologies">
+              <li>OpenAI Realtime</li><li>LiveKit</li>
+            </ul>
+            <a class="text-link" href="case-studies/#jackie">Read voice receptionist case study <span aria-hidden="true">→</span></a>
+          </article>
+
+          <article id="oas" class="project-card">
+            <div class="project-meta">
+              <span>Sales and revenue operations</span>
+              <span class="status">Pilot</span>
+            </div>
+            <h3>Outbound Automation System</h3>
+            <p>Built contact verification and review, Gmail outreach, and follow-up suppression for replies and opt-outs.</p>
+            <ul class="tag-list" aria-label="Selected technologies">
+              <li>Cloudflare Workers</li><li>D1</li><li>Gmail API</li>
+            </ul>
+            <a class="text-link" href="case-studies/#oas">Read outreach case study <span aria-hidden="true">→</span></a>
+          </article>
+
+          <article id="workshop" class="project-card">
+            <div class="project-meta">
+              <span>Customer lifecycle automation</span>
+              <span class="status status-production">Production</span>
+            </div>
+            <h3>B.O.B. Workshop Registration</h3>
+            <p>Implemented registration, duplicate prevention, calendar access, and email. The December 6 workshop recorded 48 unique registrations.</p>
+            <ul class="tag-list" aria-label="Selected technologies">
+              <li>Cloudflare Workers</li><li>D1</li><li>Turnstile</li><li>Resend</li>
+            </ul>
+            <a class="text-link" href="case-studies/#workshop">Read workshop case study <span aria-hidden="true">→</span></a>
+          </article>
+
+          <article id="onboarding" class="project-card">
+            <div class="project-meta">
+              <span>Identity and workflow integration</span>
+              <span class="status status-production">Production</span>
+            </div>
+            <h3>B.O.B. Onboarding</h3>
+            <p>Connected GitHub OAuth, administrative reporting, and welcome email for Sandbox Access and the B.O.B. Build Team.</p>
+            <ul class="tag-list" aria-label="Selected technologies">
+              <li>GitHub OAuth</li><li>D1</li><li>Cloudflare Access</li>
+            </ul>
+            <a class="text-link" href="case-studies/#onboarding">Read onboarding case study <span aria-hidden="true">→</span></a>
+          </article>
+
+          <article id="warehouse" class="project-card">
+            <div class="project-meta">
+              <span>Operational intelligence</span>
+              <span class="status">Functional Prototype</span>
+            </div>
+            <h3>QR Warehouse Inventory</h3>
+            <p>Built inventory intake and QR rack lookup so an operator can locate items and see quantity, location, and status.</p>
+            <ul class="tag-list" aria-label="Selected technologies">
+              <li>JavaScript</li><li>QR lookup</li><li>Supabase</li>
+            </ul>
+            <a class="text-link" href="case-studies/#warehouse">Read warehouse case study <span aria-hidden="true">→</span></a>
+          </article>
+
+          <article id="command-center" class="project-card">
+            <div class="project-meta">
+              <span>Infrastructure operations</span>
+              <span class="status status-production">Production</span>
+            </div>
+            <h3>B.O.B. Command Center</h3>
+            <p>Centralized operator access to applications and consolidated scheduled health checks and audit results in a protected dashboard.</p>
+            <ul class="tag-list" aria-label="Selected technologies">
+              <li>Cloudflare Workers</li><li>D1</li><li>Cloudflare Access</li>
+            </ul>
+            <a class="text-link" href="case-studies/#command-center">Read Command Center case study <span aria-hidden="true">→</span></a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="about" class="shell section-space profile-section" aria-labelledby="about-title">
+      <div>
+        <p class="eyebrow">Founder profile</p>
+        <h2 id="about-title">John E. Johnson</h2>
+        <p class="profile-role">Agentic AI Integration Specialist</p>
+        <p>John founded B.O.B. to make practical business infrastructure easier to build, operate, and own. He translates operational requirements into AI-powered workflows, integrates services across business systems, and deploys them on cost-efficient cloud infrastructure.</p>
+        <p>As founder and systems operator at AZHomeInstalls, he oversaw the launch and connected customer-facing and back-office workflows. His work at Self-Defi also includes digital asset onboarding, custody, and multi-signature governance frameworks.</p>
+      </div>
+      <div class="profile-aside">
+        <h3>Professional certifications</h3>
+        <ul>
+          <li>Certified Bitcoin Professional (CBP), C4</li>
+          <li>Certified Ethereum Professional (CEP), C4</li>
+        </ul>
+        <p>Phoenix, Arizona</p>
+        <a class="text-link" href="assets/John_Johnson_Agentic_AI_Integration_Specialist_2026.pdf" download>Download résumé (PDF) <span aria-hidden="true">↓</span></a>
+        <a class="text-link" href="https://github.com/Self-Defi">Self-Defi on GitHub <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+
+    <section id="competencies" class="competencies-section" aria-labelledby="competencies-title">
+      <div class="shell section-space">
+        <div class="section-heading">
+          <h2 id="competencies-title">Technical competencies</h2>
+        </div>
+        <div class="competencies-grid">
+          <article>
+            <h3>AI and agentic systems</h3>
+            <p>OpenAI Realtime API configuration, AI-assisted engineering, agent workflow design, and prompt configuration.</p>
+          </article>
+          <article>
+            <h3>Conversational AI</h3>
+            <p>LiveKit, real-time voice integration, call intake design, telephony workflow planning.</p>
+          </article>
+          <article>
+            <h3>Cloud infrastructure</h3>
+            <p>Cloudflare Workers, D1, Cloudflare Access, Turnstile, serverless deployment.</p>
+          </article>
+          <article>
+            <h3>Development operations</h3>
+            <p>GitHub, GitHub Actions, version control, testing and deployment workflows.</p>
+          </article>
+          <article>
+            <h3>Systems integration</h3>
+            <p>REST APIs, webhooks, OAuth, database integration, and third-party services.</p>
+          </article>
+          <article>
+            <h3>Business automation</h3>
+            <p>CRM, customer intake, scheduling, payments, outreach, email, and operational reporting.</p>
+          </article>
+          <article>
+            <h3>Security and governance</h3>
+            <p>Authentication, access controls, credential management, digital asset custody, and multi-signature governance.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="services" class="shell section-space services-section" aria-labelledby="services-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">B.O.B. Agentic Integration Team</p>
+          <h2 id="services-title">Agentic Services</h2>
+        </div>
+        <a class="text-link" href="assets/John_Johnson_Agentic_AI_Integration_Capability_Statement_2026.pdf" download>Capability statement (PDF) <span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="services-grid">
+        <article><h3>AI Agent Development</h3><p>Design and implement agents for scoped business tasks with defined inputs, tools, and review points.</p></article>
+        <article><h3>Voice AI Integration</h3><p>Prototype voice agents, map caller intake, and plan telephony handoffs and validation.</p></article>
+        <article><h3>Workflow Automation</h3><p>Automate routing, approvals, follow-ups, and recurring operations with explicit exception handling.</p></article>
+        <article><h3>Business Systems Integration</h3><p>Connect existing tools with APIs, webhooks, and database workflows.</p></article>
+        <article><h3>CRM and Customer Lifecycle Automation</h3><p>Connect acquisition, intake, scheduling, payments, and customer notifications.</p></article>
+        <article><h3>Cloud Infrastructure</h3><p>Set up serverless deployments, data stores, authentication, and operational runbooks.</p></article>
+        <article><h3>Operational Intelligence</h3><p>Build internal dashboards, status checks, and reporting around day-to-day operational needs.</p></article>
+        <article><h3>Technical Consultation</h3><p>Define requirements, identify viable integrations, and plan implementation and handoff.</p></article>
+      </div>
+    </section>
+
+    <section id="approach" class="approach-section" aria-labelledby="approach-title">
+      <div class="shell section-space approach-inner">
+        <div>
+          <p class="eyebrow">Implementation methodology</p>
+          <h2 id="approach-title">How I work</h2>
+        </div>
+        <div class="approach-copy">
+          <p>I map the operational workflow with the people who use it, then define what needs to happen at each handoff. I use AI-assisted engineering to evaluate open-source components, build and review integrations, and iterate against concrete test cases.</p>
+          <p>Before handoff, I check normal and failure paths, document service dependencies and access requirements, and give the team instructions for operating and maintaining the system.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact" class="shell section-space contact-section" aria-labelledby="contact-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="contact-title">Professional contact</h2>
+          <p>Phoenix metro and remote opportunities.</p>
+        </div>
+        <a class="text-link" href="mailto:bob@self-defi.com">bob@self-defi.com</a>
+      </div>
+      <div class="contact-grid">
+        <article>
+          <h3>Employment</h3>
+          <p>Agentic AI integration, AI solutions engineering, voice AI implementation, and workflow automation roles.</p>
+          <a class="text-link" href="mailto:bob@self-defi.com?subject=Employment%20inquiry%20for%20John%20E.%20Johnson">Email about employment <span aria-hidden="true">→</span></a>
+        </article>
+        <article>
+          <h3>Independent contracts</h3>
+          <p>Project-based implementation and agency integration work.</p>
+          <a class="text-link" href="mailto:bob@self-defi.com?subject=Independent%20contract%20inquiry%20for%20John%20E.%20Johnson">Email a contracting inquiry <span aria-hidden="true">→</span></a>
+        </article>
+        <article>
+          <h3>Commercial integrations</h3>
+          <p>Discuss a business workflow, integration project, or consultation with B.O.B.</p>
+          <a class="text-link" href="mailto:bob@self-defi.com?subject=B.O.B.%20Services%20inquiry">Contact B.O.B. Services <span aria-hidden="true">→</span></a>
+        </article>
+      </div>
+    </section>
   </main>
-  <footer><a href="../">Building on a Budget by Self Defi Advisory</a></footer>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <a href="../">B.O.B. Building on a Budget</a>
+      <nav aria-label="B.O.B. links">
+        <a href="https://onboarding.self-defi.com/">Sandbox Access</a>
+        <a href="../membership/">Build Team</a>
+        <a href="https://github.com/Self-Defi">GitHub</a>
+      </nav>
+    </div>
+  </footer>
 </body>
 </html>
